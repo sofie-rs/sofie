@@ -209,13 +209,10 @@ fn snapshot_of(
         ..Snapshot::default()
     };
     for flag in flags {
-        let rule = match Rule::from_json(&flag.name, &flag.json) {
-            Ok(rule) => rule,
-            Err(error) => {
-                tracing::warn!(flag = %flag.name, error = %error, "a stored flag is malformed; it stays off");
-                continue;
-            }
-        };
+        let rule = Rule::from_json(&flag.name, &flag.json).unwrap_or_else(|error| {
+            tracing::warn!(flag = %flag.name, error = %error, "a stored flag is malformed; it stays off");
+            Rule::off()
+        });
         snapshot.changed.insert(flag.name.clone(), flag.changed_at);
         snapshot.rules.insert(flag.name, rule);
     }

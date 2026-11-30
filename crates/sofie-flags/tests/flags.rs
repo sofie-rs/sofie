@@ -80,7 +80,8 @@ async fn a_declared_default_holds_until_a_rule_is_stored() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_malformed_stored_flag_is_left_out_and_the_others_still_load() {
+async fn a_malformed_stored_flag_is_off_over_its_default_and_the_others_still_load() {
+    const BROKEN: Feature = Feature::new("order.broken").default(Rule::everyone);
     let database = TestDatabase::create().await;
     let db = migrated(&database).await;
     Flags::start(&db, "production")
@@ -100,10 +101,19 @@ async fn a_malformed_stored_flag_is_left_out_and_the_others_still_load() {
     .unwrap();
 
     let restarted = Flags::start(&db, "production").await.unwrap();
+    restarted.declare_features(&[BROKEN]).unwrap();
 
+    assert!(
+        !restarted
+            .evaluate(member(Uuid::from_u128(1)))
+            .enabled(BROKEN)
+    );
     assert_eq!(
         restarted.rules(),
-        vec![("order.split_payments".to_owned(), Rule::everyone())]
+        vec![
+            ("order.broken".to_owned(), Rule::off()),
+            ("order.split_payments".to_owned(), Rule::everyone())
+        ]
     );
 }
 

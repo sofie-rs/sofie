@@ -43,6 +43,7 @@ impl Found {
             + self.areas.len()
             + self.jobs.len()
             + self.tasks.len()
+            + self.code.features.declared().count()
     }
 
     /// Inputs a form may post and flags a gate may name, which the app's wiring names

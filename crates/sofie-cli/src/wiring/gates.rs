@@ -88,9 +88,7 @@ impl<'app> Gating<'app> {
             module
                 .code
                 .features
-                .declarations
-                .iter()
-                .filter(|declaration| !declaration.variants)
+                .declared()
                 .map(move |declaration| feature_path(module, declaration))
         }));
         (!features.is_empty()).then(|| quote!(flags.declare_features(&[#(#features),*])?;))

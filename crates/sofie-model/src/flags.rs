@@ -44,6 +44,24 @@ impl FeatureCode {
         }
     }
 
+    /// The app declares every plain flag to its `Flags`, so its wiring names each one.
+    pub fn declared(&self) -> impl Iterator<Item = &FeatureDeclaration> {
+        self.declarations
+            .iter()
+            .filter(|declaration| !declaration.variants)
+    }
+
+    /// Declared flags and those guarding a route or job.
+    pub fn wired(&self) -> impl Iterator<Item = &FeatureDeclaration> {
+        self.declarations.iter().filter(|declaration| {
+            !declaration.variants
+                || self
+                    .gates
+                    .iter()
+                    .any(|gate| self.declaration_of(gate) == Some(*declaration))
+        })
+    }
+
     /// `sofie gen` does not resolve imports, so the crate's one constant of that name is taken.
     #[must_use]
     pub fn declaration_of(&self, gate: &FeatureGate) -> Option<&FeatureDeclaration> {

@@ -175,13 +175,19 @@ fn a_menu_entry_naming_no_flag_and_an_unreachable_menu_are_reported() {
 }
 
 #[test]
-fn a_gating_flag_the_app_s_wiring_cannot_reach_is_reported() {
+fn a_flag_the_app_s_wiring_declares_or_gates_must_be_reachable() {
+    let variants = |constant: &str, line| FeatureDeclaration {
+        variants: true,
+        ..declaration(constant, Some("order.layout"), line)
+    };
     let mut order = order_with(
         vec![
             declaration("SPLIT", Some("order.split"), 3),
-            declaration("UNUSED", Some("order.unused"), 4),
+            declaration("BETA", Some("order.beta"), 4),
+            variants("LAYOUT", 5),
+            variants("THEME", 6),
         ],
-        vec![gate("SPLIT")],
+        vec![gate("SPLIT"), gate("THEME")],
     );
     let private = |constant: &str, line| sofie_model::PrivateItem {
         path: vec!["module".to_owned(), constant.to_owned()],
@@ -189,17 +195,18 @@ fn a_gating_flag_the_app_s_wiring_cannot_reach_is_reported() {
         line,
         crate_visible: false,
     };
-    order.private_items = vec![private("SPLIT", 3), private("UNUSED", 4)];
+    order.private_items = vec![
+        private("SPLIT", 3),
+        private("BETA", 4),
+        private("LAYOUT", 5),
+        private("THEME", 6),
+    ];
 
-    let findings: Vec<Finding> = check(&app("/shop", vec![order]))
+    let reported: Vec<usize> = check(&app("/shop", vec![order]))
         .into_iter()
         .filter(|finding| finding.rule == Rule::Visibility)
+        .map(|finding| finding.line)
         .collect();
 
-    assert_eq!(findings.len(), 1, "{findings:#?}");
-    assert!(
-        findings[0].message.contains("`order::module::SPLIT`"),
-        "{}",
-        findings[0].message
-    );
+    assert_eq!(reported, [3, 4, 6]);
 }

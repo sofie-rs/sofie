@@ -76,11 +76,10 @@ fn wired_paths(module: &Module) -> Vec<(Vec<String>, WiringSide)> {
         .iter()
         .chain(&module.extensions)
         .map(|provision| on_app(&provision.ty));
-    let features = &module.code.features;
-    let flags = features
-        .gates
-        .iter()
-        .filter_map(|gate| features.gate_on(&gate.function))
+    let flags = module
+        .code
+        .features
+        .wired()
         .map(|declaration| (declaration.constant.clone(), WiringSide::App));
     let area_files = module.areas.iter().flat_map(|area| {
         let menu = area.menu.as_ref().map(|_| "menu");

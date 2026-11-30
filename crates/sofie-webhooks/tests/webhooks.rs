@@ -412,3 +412,57 @@ async fn an_area_that_refuses_managing_lists_endpoints_but_changes_and_shows_no_
         .json();
     assert_eq!(unchanged[0]["url"], "https://hooks.example.com/in");
 }
+
+async fn failing_once(app: &TestApp, receiver: &Receiver, owner: &TestPrincipal<Member>) {
+    for _ in 0..8 {
+        receiver.answer_next(Ok(503));
+    }
+    app.as_(owner).post("/account/orders/pay").await.assert_ok();
+    app.advance(Duration::from_hours(30)).await;
+    assert_eq!(receiver.sent().len(), 8, "every attempt failed");
+}
+
+async fn disabled_reason(app: &TestApp, owner: &TestPrincipal<Member>) -> Value {
+    let listed = app
+        .as_(owner)
+        .get("/account/webhooks")
+        .accept_json()
+        .await
+        .json();
+    listed[0]["disabled_reason"].clone()
+}
+
+#[tokio::test]
+async fn an_endpoint_idle_for_days_is_not_turned_off_after_a_day_of_failing() {
+    let (app, receiver) = started().await;
+    let owner = TestPrincipal::<Member>::fresh(&app);
+    created(&app.as_(&owner), json!(["order.paid"])).await;
+    app.advance(Duration::from_hours(24 * 10)).await;
+
+    failing_once(&app, &receiver, &owner).await;
+
+    assert_eq!(disabled_reason(&app, &owner).await, Value::Null);
+}
+
+#[tokio::test]
+async fn failing_for_days_turns_an_endpoint_off_and_enabling_counts_afresh() {
+    let (app, receiver) = started().await;
+    let owner = TestPrincipal::<Member>::fresh(&app);
+    let endpoint = created(&app.as_(&owner), json!(["order.paid"])).await;
+    let path = format!("/account/webhooks/{}", endpoint["id"].as_str().unwrap());
+
+    failing_once(&app, &receiver, &owner).await;
+    app.advance(Duration::from_hours(24 * 5)).await;
+    failing_once(&app, &receiver, &owner).await;
+    let after_days = disabled_reason(&app, &owner).await;
+    app.as_(&owner)
+        .request(&RoutePath::new(Method::PATCH, path))
+        .accept_json()
+        .json(&json!({ "enabled": true }))
+        .await
+        .assert_ok();
+    failing_once(&app, &receiver, &owner).await;
+
+    assert_eq!(after_days, "failing");
+    assert_eq!(disabled_reason(&app, &owner).await, Value::Null);
+}

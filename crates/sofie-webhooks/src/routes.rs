@@ -218,6 +218,7 @@ struct EndpointView {
     disabled_at: Option<Instant>,
     disabled_reason: Option<String>,
     succeeded_at: Option<Instant>,
+    failing_since: Option<Instant>,
     created_at: Option<Instant>,
 }
 
@@ -231,6 +232,7 @@ impl EndpointView {
             disabled_at: endpoint.disabled_at(),
             disabled_reason: endpoint.disabled_reason().map(str::to_owned),
             succeeded_at: endpoint.succeeded_at(),
+            failing_since: endpoint.failing_since(),
             created_at: endpoint.created_at(),
         }
     }

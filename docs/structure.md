@@ -1555,8 +1555,10 @@ pub async fn announce(event: OrderPlaced, read: Read, webhooks: Webhooks) -> Res
   30 min, 2 h, 5 h, 10 h and 10 h (eight attempts over about 27 hours); a URL
   refused before sending is given up at once. A delivery's attempts, last
   status or error and times stay readable for 30 days, and the owner may
-  resend one. An endpoint that fails its last attempt after five days without
-  a success is turned off (`disabled_reason: failing`) and logged.
+  resend one. The first delivery given up starts the endpoint's
+  `failing_since`; a success, enabling it or a new URL clears it, and one
+  given up more than five days after it turns the endpoint off
+  (`disabled_reason: failing`) and is logged.
 - **Tests** provide their own receiver: `sofie::db::provide::<dyn
   WebhookSender>(app.db(), receiver)`.
 

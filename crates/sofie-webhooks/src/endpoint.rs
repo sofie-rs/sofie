@@ -26,6 +26,8 @@ pub struct WebhookEndpoint {
     disabled_at: Option<Instant>,
     disabled_reason: Option<String>,
     succeeded_at: Option<Instant>,
+    /// When a delivery was first given up since the last success, enabling or new URL.
+    failing_since: Option<Instant>,
 }
 
 pub type WebhookEndpointId = Id<WebhookEndpoint>;
@@ -63,6 +65,7 @@ impl WebhookEndpoint {
             disabled_at: None,
             disabled_reason: None,
             succeeded_at: None,
+            failing_since: None,
         })
     }
 
@@ -117,6 +120,7 @@ impl WebhookEndpoint {
 
     pub(crate) fn change_url(&mut self, url: String) {
         self.url = url;
+        self.failing_since = None;
     }
 
     pub(crate) fn change_events(&mut self, events: String) {
@@ -142,15 +146,21 @@ impl WebhookEndpoint {
     pub(crate) fn enable(&mut self) {
         self.disabled_at = None;
         self.disabled_reason = None;
+        self.failing_since = None;
     }
 
     pub(crate) fn succeeded(&mut self, now: Instant) {
         self.succeeded_at = Some(now);
+        self.failing_since = None;
     }
 
-    /// Since it last succeeded, or since it was made when it never did.
-    pub(crate) fn failing_since(&self) -> Option<Instant> {
-        self.succeeded_at.or_else(|| self.created_at())
+    #[must_use]
+    pub fn failing_since(&self) -> Option<Instant> {
+        self.failing_since
+    }
+
+    pub(crate) fn start_failing(&mut self, now: Instant) {
+        self.failing_since = Some(now);
     }
 }
 

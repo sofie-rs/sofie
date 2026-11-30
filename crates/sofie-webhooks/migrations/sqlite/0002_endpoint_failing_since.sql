@@ -1,0 +1,1 @@
+ALTER TABLE sofie_webhooks_webhook_endpoint ADD COLUMN failing_since timestamptz;

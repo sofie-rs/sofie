@@ -146,25 +146,14 @@ pub(crate) async fn deliver(
     let mut endpoint_changed = false;
     match delivery.attempted(attempt, now)? {
         Next::RetryAt(at) => attempted.next = Some(queue_delivery(&delivery, at)?),
-        Next::GaveUp
-            if endpoint
-                .failing_since()
-                .is_some_and(|since| elapsed(since, now) > FAILING_FOR) =>
-        {
-            endpoint.disable(Disabled::Failing, now);
-            tracing::warn!(
-                webhook.endpoint = %endpoint.id(),
-                webhook.owner = %endpoint.owner(),
-                "a webhook endpoint failed for days and was turned off"
-            );
-            endpoint_changed = true;
-        }
-        Next::Done | Next::GaveUp => {}
+        Next::GaveUp => endpoint_changed = gave_up(&mut endpoint, now),
+        Next::Done => {}
     }
     if delivered
-        && endpoint
-            .succeeded_at()
-            .is_none_or(|at| elapsed(at, now) >= SUCCESS_RECORDED_EVERY)
+        && (endpoint.failing_since().is_some()
+            || endpoint
+                .succeeded_at()
+                .is_none_or(|at| elapsed(at, now) >= SUCCESS_RECORDED_EVERY))
     {
         endpoint.succeeded(now);
         endpoint_changed = true;
@@ -172,6 +161,24 @@ pub(crate) async fn deliver(
     attempted.delivery = Some(delivery);
     attempted.endpoint = endpoint_changed.then_some(endpoint);
     Ok(attempted)
+}
+
+/// Whether the endpoint changed: its first give-up starts the count of how long it fails.
+fn gave_up(endpoint: &mut WebhookEndpoint, now: Instant) -> bool {
+    let Some(since) = endpoint.failing_since() else {
+        endpoint.start_failing(now);
+        return true;
+    };
+    if elapsed(since, now) <= FAILING_FOR {
+        return false;
+    }
+    endpoint.disable(Disabled::Failing, now);
+    tracing::warn!(
+        webhook.endpoint = %endpoint.id(),
+        webhook.owner = %endpoint.owner(),
+        "a webhook endpoint failed for days and was turned off"
+    );
+    true
 }
 
 fn elapsed(since: Instant, now: Instant) -> Duration {

@@ -83,11 +83,22 @@ pub fn worker(worker: Worker) -> Worker {
 pub const fn migrations() -> Migrations {
     Migrations::new(
         MODULE_NAME,
-        sofie::db::embed!("migrations", ["0000_module_role.sql", "0001_webhooks.sql"]),
+        sofie::db::embed!(
+            "migrations",
+            [
+                "0000_module_role.sql",
+                "0001_webhooks.sql",
+                "0002_endpoint_failing_since.sql"
+            ]
+        ),
     )
     .sqlite(sofie::db::embed!(
         "migrations/sqlite",
-        ["0000_module_role.sql", "0001_webhooks.sql"]
+        [
+            "0000_module_role.sql",
+            "0001_webhooks.sql",
+            "0002_endpoint_failing_since.sql"
+        ]
     ))
     .aggregates(AGGREGATES)
 }

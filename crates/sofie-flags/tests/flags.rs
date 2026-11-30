@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use sofie_core::{Error, Result, SqlValue, Uuid};
 use sofie_db::{BoxFuture, Call, Db, Dialect, Driver, RowSink, Step, Wakeups};
-use sofie_flags::{DeclaredSetting, Feature, Flags, Rule, SettingValue, Subject, Variants, gated};
+use sofie_flags::{
+    DeclaredSetting, Feature, Flags, ListedFlag, Rule, SettingValue, Subject, Variants, gated,
+};
 use sofie_postgres::Postgres;
 use sofie_testing::TestDatabase;
 
@@ -77,6 +79,37 @@ async fn a_declared_default_holds_until_a_rule_is_stored() {
     assert!(!features.enabled(PAGES));
     assert!(!features.enabled_named("catalog.pages"));
     assert!(flags.declare_features(&[PAGES, PAGES]).is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_declared_flag_with_no_stored_rule_is_listed_as_following_its_default() {
+    const PAGES: Feature = Feature::new("catalog.pages").default(Rule::everyone);
+    const DRAFTS: Feature = Feature::new("catalog.drafts");
+    let database = TestDatabase::create().await;
+    let flags = Flags::start(&migrated(&database).await, "production")
+        .await
+        .unwrap();
+    flags
+        .declare_features(&[PAGES, DRAFTS, SPLIT_PAYMENTS])
+        .unwrap();
+    flags
+        .set("order.split_payments", Rule::everyone())
+        .await
+        .unwrap();
+
+    let listed = |name: &str, rule, by_default| ListedFlag {
+        name: name.to_owned(),
+        rule,
+        by_default,
+    };
+    assert_eq!(
+        flags.listed(),
+        [
+            listed("catalog.drafts", Rule::off(), true),
+            listed("catalog.pages", Rule::everyone(), true),
+            listed("order.split_payments", Rule::everyone(), false),
+        ]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -8,7 +8,7 @@ mod store;
 
 pub use feature::{Feature, Variants};
 pub use features::Features;
-pub use flags::{Flags, Settled};
+pub use flags::{Flags, ListedFlag, Settled};
 pub use gated::{Gated, Skippable, gated};
 pub use rule::{Rule, Subject};
 pub use setting::{DeclaredSetting, HeldSetting, SettingValue};

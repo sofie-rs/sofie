@@ -40,6 +40,13 @@ pub(crate) struct Snapshot {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListedFlag {
+    pub name: String,
+    pub rule: Rule,
+    pub by_default: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settled {
     pub name: String,
     pub on: bool,
@@ -142,6 +149,29 @@ impl Flags {
             .collect();
         rules.sort_by(|left, right| left.0.cmp(&right.0));
         rules
+    }
+
+    /// Every stored rule and every declared flag following its default.
+    #[must_use]
+    pub fn listed(&self) -> Vec<ListedFlag> {
+        let held = self.held();
+        let declared = Arc::clone(&unpoisoned::read(&self.shared.declared_features));
+        let stored = held.rules.iter().map(|(name, rule)| ListedFlag {
+            name: name.clone(),
+            rule: rule.clone(),
+            by_default: false,
+        });
+        let defaulted = declared
+            .values()
+            .filter(|feature| !held.rules.contains_key(feature.name()))
+            .map(|feature| ListedFlag {
+                name: feature.name().to_owned(),
+                rule: feature.default_rule().map_or_else(Rule::off, |rule| rule()),
+                by_default: true,
+            });
+        let mut listed: Vec<ListedFlag> = stored.chain(defaulted).collect();
+        listed.sort_by(|left, right| left.name.cmp(&right.name));
+        listed
     }
 
     #[must_use]

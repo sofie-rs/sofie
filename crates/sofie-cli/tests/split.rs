@@ -177,6 +177,39 @@ fn a_module_needing_sofie_identity_is_refused_and_the_plan_says_why() {
 }
 
 #[test]
+fn a_module_whose_contract_signs_organizations_in_is_refused() {
+    let shop = shop();
+    shop.write("sofie-tenancy/Cargo.toml", &manifest("sofie-tenancy", ""));
+    shop.write("sofie-tenancy/src/lib.rs", "");
+    shop.write(
+        "modules/billing/contract/Cargo.toml",
+        &manifest(
+            "billing-contract",
+            "sofie-tenancy = { path = \"../../../sofie-tenancy\" }\n",
+        ),
+    );
+    shop.write(
+        "modules/billing/contract/src/lib.rs",
+        &format!(
+            "{CONTRACT}pub struct Team;\n\nimpl Area for Team {{\n    const NAME: &'static str = \
+             \"team\";\n    const PREFIX: &'static str = \"/team\";\n    type Principal = \
+             sofie_tenancy::Organization;\n}}\n"
+        ),
+    );
+
+    let plan = split_plan(shop.root(), "billing").unwrap();
+
+    assert_eq!(
+        plan.needs_identity,
+        [
+            "its contract depends on sofie-tenancy",
+            "area `team` signs organizations in through sofie-tenancy"
+        ]
+    );
+    assert!(split_module(shop.root(), "billing").is_err());
+}
+
+#[test]
 fn write_moves_the_module_and_wires_both_apps_to_each_other() {
     let shop = shop();
 

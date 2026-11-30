@@ -23,6 +23,7 @@ use crate::wiring::{crossing_traits, exposed_aggregates};
 
 const FEATURE: &str = "remote-contracts";
 const PROXY_TABLE: &str = "proxy.toml";
+const ORGANIZATION_PRINCIPAL: &str = "Organization";
 
 #[derive(Debug)]
 pub struct SplitPlan {
@@ -189,10 +190,19 @@ fn plan(
 
 /// A split app has no sign-in of its own and no member or permission of the app it left.
 fn needs_identity(app: &App, module: &Module) -> Vec<String> {
-    let packages = [IDENTITY_PACKAGE, TENANCY_PACKAGE]
-        .into_iter()
+    let packages = [IDENTITY_PACKAGE, TENANCY_PACKAGE].into_iter();
+    let module_packages = packages
+        .clone()
         .filter(|package| module.krate.depends_on(package))
         .map(|package| format!("depends on {package}"));
+    let contract_packages = packages
+        .filter(|package| {
+            module
+                .contract
+                .as_ref()
+                .is_some_and(|contract| contract.depends_on(package))
+        })
+        .map(|package| format!("its contract depends on {package}"));
     let defined = module.defined_areas.iter().map(|area| area.name.as_str());
     let routed = module.areas.iter().map(|area| area.area.as_str());
     let mut areas: Vec<&str> = defined.chain(routed).collect();
@@ -204,11 +214,19 @@ fn needs_identity(app: &App, module: &Module) -> Vec<String> {
         if definition.is_permitted() {
             return Some(format!("area `{name}` checks sofie-identity's permissions"));
         }
+        if definition.principal.last().map(String::as_str) == Some(ORGANIZATION_PRINCIPAL) {
+            return Some(format!(
+                "area `{name}` signs organizations in through {TENANCY_PACKAGE}"
+            ));
+        }
         definition
             .is_member_area()
             .then(|| format!("area `{name}` signs members in"))
     });
-    packages.chain(member_areas).collect()
+    module_packages
+        .chain(contract_packages)
+        .chain(member_areas)
+        .collect()
 }
 
 /// Contracts the module depends on: of modules staying behind, or of ones already split off.

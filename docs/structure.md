@@ -1524,11 +1524,12 @@ pub async fn announce(event: OrderPlaced, read: Read, webhooks: Webhooks) -> Res
   (the last 100) and `POST /webhooks/deliveries/{webhook_delivery}/resend`;
   sending ones are throttled to 10 a minute. The area's scope keeps each owner
   to its own endpoints and deliveries.
-- **Managing.** Every route but the two lists of events and endpoints first
-  asks `WebhookArea::managing`, which lets every principal by default. Where
+- **Managing.** Every route but the list of events first asks
+  `WebhookArea::managing`, which lets every principal by default. Where
   several people act for one principal, the area narrows it: a sofie-tenancy
   organization area keeps webhooks for its owners and admins, since a member
-  could otherwise point an endpoint elsewhere or read every delivery's body:
+  could otherwise point an endpoint elsewhere, read every delivery's body or
+  keep an endpoint's URL, which many receivers treat as the credential:
 
   ```rust
   impl WebhookArea for Team {

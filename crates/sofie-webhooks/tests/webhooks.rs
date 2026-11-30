@@ -374,13 +374,14 @@ async fn a_disabled_endpoint_hears_nothing_until_enabled() {
 }
 
 #[tokio::test]
-async fn an_area_that_refuses_managing_lists_endpoints_but_changes_and_shows_no_delivery() {
+async fn an_area_that_refuses_managing_lists_only_events_and_shows_no_endpoint_or_delivery() {
     let (app, _receiver) = started().await;
     let owner = TestPrincipal::<Member>::fresh(&app);
     let endpoint = created(&app.as_(&owner), json!(["order.paid"])).await;
     let id = endpoint["id"].as_str().unwrap();
     let viewer = app.as_(&TestPrincipal::<Viewing>::new(owner.id()));
     let refused = [
+        RoutePath::new(Method::GET, "/viewing/webhooks".to_owned()),
         RoutePath::new(Method::POST, "/viewing/webhooks".to_owned()),
         RoutePath::new(Method::PATCH, format!("/viewing/webhooks/{id}")),
         RoutePath::new(Method::DELETE, format!("/viewing/webhooks/{id}")),
@@ -393,7 +394,7 @@ async fn an_area_that_refuses_managing_lists_endpoints_but_changes_and_shows_no_
         ),
     ];
 
-    let listed = viewer.get("/viewing/webhooks").accept_json().await.json();
+    let events = viewer.get("/viewing/webhooks/events").accept_json().await;
     for path in &refused {
         let answer = viewer
             .request(path)
@@ -403,7 +404,7 @@ async fn an_area_that_refuses_managing_lists_endpoints_but_changes_and_shows_no_
         assert_eq!(answer.status, 422, "{path:?}");
     }
 
-    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(events.status, 200);
     let unchanged = app
         .as_(&owner)
         .get("/account/webhooks")

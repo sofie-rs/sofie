@@ -70,7 +70,7 @@ async fn list_events<A: WebhookArea>() -> Result<EventList> {
     Ok(EventList(A::WEBHOOK_EVENTS))
 }
 
-async fn list_endpoints(read: Read) -> Result<EndpointList> {
+async fn list_endpoints(_managing: Managing, read: Read) -> Result<EndpointList> {
     let endpoints = WebhookEndpoint::query().latest().all(&read).await?;
     Ok(EndpointList(endpoints))
 }

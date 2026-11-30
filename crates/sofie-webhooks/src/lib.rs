@@ -52,9 +52,9 @@ impl WebhookEvent {
 pub trait WebhookArea: Area + Sized {
     const WEBHOOK_EVENTS: &'static [WebhookEvent];
 
-    /// Asked before every change and before deliveries, whose bodies are the owner's data, are
-    /// read. Where several people act for one principal, such as an organization, it limits
-    /// that to those who may.
+    /// Asked before every change and before endpoints, whose URLs are often credentials, or
+    /// deliveries, whose bodies are the owner's data, are read. Where several people act for one
+    /// principal, such as an organization, it limits that to those who may.
     fn managing<M: Send>(
         _context: &mut RequestContext<Self, M>,
     ) -> impl Future<Output = Result<()>> + Send {

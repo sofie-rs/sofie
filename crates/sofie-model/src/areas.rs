@@ -2,13 +2,14 @@ use std::path::Path;
 
 use syn::{Expr, ImplItem, ItemImpl, Type};
 
+use crate::handlers::HandlerScope;
 use crate::syntax::{last_name, line_of, segments, string_literal, type_last_name};
 use crate::{AreaClient, AreaDefinition, ModelError};
 
 pub(crate) fn area_definition(
     implementation: &ItemImpl,
     file: &Path,
-    module_path: &[String],
+    scope: &HandlerScope,
 ) -> Result<Option<AreaDefinition>, ModelError> {
     if implemented_trait(implementation).as_deref() != Some("Area") {
         return Ok(None);
@@ -41,14 +42,20 @@ pub(crate) fn area_definition(
         },
         Some(_) => return Err(error("write `CLIENT` as `Client::Svelte`")),
     };
-    let mut type_path = module_path.to_vec();
+    let mut type_path = scope.module_path().to_vec();
     type_path.push(type_name.to_string());
+    let principal = associated_type(implementation, "Principal").map_or_default(segments);
+    // Behind two globs the type is unknown; the path as written is the best guess left.
+    let principal_path = scope
+        .qualified(&principal)
+        .unwrap_or_else(|_| principal.clone());
     Ok(Some(AreaDefinition {
         name,
         type_path,
         prefix: literal_constant(implementation, "PREFIX"),
         client,
-        principal: associated_type(implementation, "Principal").map_or_default(segments),
+        principal,
+        principal_path,
         implements_member_area: false,
         opens_sign_up: false,
         file: file.to_path_buf(),
@@ -100,15 +107,20 @@ mod tests {
 
     use super::area_definition;
     use crate::AreaClient;
+    use crate::handlers::HandlerScope;
 
     fn client_of(constant: &str) -> Result<AreaClient, String> {
         let implementation: syn::ItemImpl = syn::parse_str(&format!(
             "impl Area for Member {{ const NAME: &'static str = \"member\"; {constant} }}"
         ))
         .unwrap();
-        area_definition(&implementation, Path::new("area.rs"), &[])
-            .map(|definition| definition.unwrap().client)
-            .map_err(|error| error.to_string())
+        area_definition(
+            &implementation,
+            Path::new("area.rs"),
+            &HandlerScope::new(Vec::new(), &[]),
+        )
+        .map(|definition| definition.unwrap().client)
+        .map_err(|error| error.to_string())
     }
 
     #[test]

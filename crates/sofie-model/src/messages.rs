@@ -90,7 +90,7 @@ pub(crate) fn collect_item(
                 .extend(impl_site(implementation, file, module_path));
             found
                 .areas
-                .extend(area_definition(implementation, file, module_path)?);
+                .extend(area_definition(implementation, file, scope)?);
             if !is_contract_gen(file) {
                 found
                     .member_areas

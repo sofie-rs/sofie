@@ -128,6 +128,7 @@ fn reads_a_contract_crate_and_the_areas_it_defines() {
             prefix: Some("/account".to_owned()),
             client: AreaClient::Html,
             principal: vec!["sofie_identity".to_owned(), "Account".to_owned()],
+            principal_path: vec!["sofie_identity".to_owned(), "Account".to_owned()],
             implements_member_area: true,
             opens_sign_up: false,
             file: fixture.path("modules/order/contract/src/area.rs"),

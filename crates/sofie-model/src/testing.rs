@@ -161,6 +161,7 @@ pub fn define_area(module: &mut Module, name: &str) {
         prefix: Some("/account".to_owned()),
         client: AreaClient::Html,
         principal: vec!["Account".to_owned()],
+        principal_path: vec!["sofie_identity".to_owned(), "Account".to_owned()],
         implements_member_area: true,
         opens_sign_up: false,
         file: path.join("src/area.rs"),

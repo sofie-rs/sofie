@@ -227,6 +227,8 @@ pub struct AreaDefinition {
     pub prefix: Option<String>,
     pub client: AreaClient,
     pub principal: Vec<String>,
+    /// `principal` through the file's imports: `crate::…` for the crate's own type.
+    pub principal_path: Vec<String>,
     pub implements_member_area: bool,
     /// It implements sofie-identity's `SignUp`, so a generated `MemberArea` opens sign-up.
     pub opens_sign_up: bool,

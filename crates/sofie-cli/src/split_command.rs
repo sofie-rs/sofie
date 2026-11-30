@@ -23,7 +23,7 @@ use crate::wiring::{crossing_traits, exposed_aggregates};
 
 const FEATURE: &str = "remote-contracts";
 const PROXY_TABLE: &str = "proxy.toml";
-const ORGANIZATION_PRINCIPAL: &str = "Organization";
+const ORGANIZATION_PRINCIPAL: [&str; 2] = ["sofie_tenancy", "Organization"];
 
 #[derive(Debug)]
 pub struct SplitPlan {
@@ -214,7 +214,7 @@ fn needs_identity(app: &App, module: &Module) -> Vec<String> {
         if definition.is_permitted() {
             return Some(format!("area `{name}` checks sofie-identity's permissions"));
         }
-        if definition.principal.last().map(String::as_str) == Some(ORGANIZATION_PRINCIPAL) {
+        if definition.principal_path == ORGANIZATION_PRINCIPAL {
             return Some(format!(
                 "area `{name}` signs organizations in through {TENANCY_PACKAGE}"
             ));

@@ -193,7 +193,12 @@ fn a_module_whose_contract_signs_organizations_in_is_refused() {
         &format!(
             "{CONTRACT}pub struct Team;\n\nimpl Area for Team {{\n    const NAME: &'static str = \
              \"team\";\n    const PREFIX: &'static str = \"/team\";\n    type Principal = \
-             sofie_tenancy::Organization;\n}}\n"
+             sofie_tenancy::Organization;\n}}\n\nuse sofie_tenancy::Organization as Org;\n\n\
+             pub struct Club;\n\nimpl Area for Club {{\n    const NAME: &'static str = \"club\";\n    \
+             const PREFIX: &'static str = \"/club\";\n    type Principal = Org;\n}}\n\n\
+             pub struct Organization;\npub struct Local;\n\nimpl Area for Local {{\n    const NAME: \
+             &'static str = \"local\";\n    const PREFIX: &'static str = \"/local\";\n    type \
+             Principal = Organization;\n}}\n"
         ),
     );
 
@@ -203,6 +208,7 @@ fn a_module_whose_contract_signs_organizations_in_is_refused() {
         plan.needs_identity,
         [
             "its contract depends on sofie-tenancy",
+            "area `club` signs organizations in through sofie-tenancy",
             "area `team` signs organizations in through sofie-tenancy"
         ]
     );

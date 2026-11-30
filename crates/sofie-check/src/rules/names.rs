@@ -199,6 +199,7 @@ mod tests {
             prefix: Some("docs".to_owned()),
             client: AreaClient::Html,
             principal: Vec::new(),
+            principal_path: Vec::new(),
             implements_member_area: false,
             opens_sign_up: false,
             file: PathBuf::from("src/areas/docs.rs"),

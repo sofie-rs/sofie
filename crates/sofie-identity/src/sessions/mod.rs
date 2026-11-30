@@ -337,8 +337,14 @@ pub async fn ending_in(read: &Read, account: AccountId, area: &str, now: Instant
 }
 
 #[cfg(feature = "email-verification")]
-pub(crate) async fn ending_unconfirmed(read: &Read, area: &str, now: Instant) -> Result<Ended> {
+pub(crate) async fn ending_unconfirmed(
+    read: &Read,
+    area: &str,
+    now: Instant,
+    limit: u64,
+) -> Result<Ended> {
     let which = AccountSession::query()
+        .limit(limit)
         .where_(AccountSession::AREA.eq(area.to_owned()))
         .where_(sofie::db::in_select(
             AccountSession::ACCOUNT,
@@ -371,8 +377,13 @@ pub struct Ended {
     impersonations: Impersonations,
 }
 
-#[cfg(feature = "impersonation")]
 impl Ended {
+    #[cfg(feature = "email-verification")]
+    pub(crate) fn count(&self) -> usize {
+        self.sessions.len()
+    }
+
+    #[cfg(feature = "impersonation")]
     fn add(&mut self, other: Self) {
         self.sessions.extend(other.sessions);
         self.impersonations.ended.extend(other.impersonations.ended);

@@ -218,6 +218,14 @@ async fn a_task_ends_what_an_unconfirmed_account_held_before_its_area_needed_con
         &[SqlValue::Uuid(unconfirmed.uuid())],
     )
     .await;
+    app.query(
+        "INSERT INTO sofie_identity.access_token \
+         SELECT gen_random_uuid(), version, account, area, digest || copy, scopes, expires_at, \
+         last_used_at, created_at, updated_at, deleted_at, revealing \
+         FROM sofie_identity.access_token, generate_series(1, 1200) AS copy WHERE account = $1",
+        &[SqlValue::Uuid(unconfirmed.uuid())],
+    )
+    .await;
     let with_session = |session| app.get("/console/tokens").session(session).accept_json();
     with_session(&session).await.assert_status(200);
 
@@ -236,6 +244,14 @@ async fn a_task_ends_what_an_unconfirmed_account_held_before_its_area_needed_con
 
     with_session(&session).await.assert_status(401);
     assert_refused_as_bearer(&get(&app, &tokens[0]).await);
+    let live = app
+        .query(
+            "SELECT count(*) FROM sofie_identity.access_token \
+             WHERE account = $1 AND deleted_at IS NULL",
+            &[SqlValue::Uuid(unconfirmed.uuid())],
+        )
+        .await;
+    assert_eq!(live, [vec![SqlValue::Int(0)]]);
     with_session(&kept_session).await.assert_status(200);
     get(&app, &tokens[1]).await.assert_status(200);
 }

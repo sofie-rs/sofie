@@ -53,7 +53,10 @@ pub mod testing;
 pub mod tokens;
 #[cfg(feature = "totp")]
 pub mod two_factor;
-#[cfg(all(feature = "email-verification", feature = "sessions"))]
+#[cfg(all(
+    feature = "email-verification",
+    any(feature = "sessions", feature = "tokens")
+))]
 mod unconfirmed;
 
 use sofie::Module;
@@ -73,8 +76,11 @@ pub use password::{Password, PasswordCheck, PasswordHash};
 pub use permitted::*;
 pub use route_table::ROUTES;
 pub use signing_in::{SignedIn, sign_in_for};
-#[cfg(all(feature = "email-verification", feature = "sessions"))]
-pub use unconfirmed::{UnconfirmedEnded, end_unconfirmed_task};
+#[cfg(all(
+    feature = "email-verification",
+    any(feature = "sessions", feature = "tokens")
+))]
+pub use unconfirmed::end_unconfirmed_task;
 
 pub type AccountId = sofie::db::Id<Account>;
 

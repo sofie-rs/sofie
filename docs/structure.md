@@ -2846,9 +2846,10 @@ address from a taken one. Only signing in checks the address, so an app that
 turns the rule on for an area people already use (upgrading to
 `email-verification`, or dropping `VERIFIED_EMAIL = false`) registers
 `Tasks::new().task("sofie_identity.end_unconfirmed",
-sofie_identity::end_unconfirmed_task::<Member>)` and runs it once: it ends the
-recorded sessions and revokes the tokens its unconfirmed accounts hold there
-(with `sessions` off, their cookies last until they expire). The screens
+sofie_identity::end_unconfirmed_task::<Member>)` and runs it once (it exists
+with `sessions` or `tokens` on): it ends the recorded sessions (`sessions`) and
+revokes the tokens (`tokens`) its unconfirmed accounts hold there, a few hundred
+per transaction (with `sessions` off, their cookies last until they expire). The screens
 (`forgot_password`, `reset_password`, `ask_verification`, `verify_email`,
 `link_sent`) and mails (`sofie_identity/password_reset`,
 `sofie_identity/email_verification`, `sofie_identity/sign_up_repeated`) are

@@ -1,4 +1,4 @@
-//! The app's own `lib.rs`, `main.rs` and binaries under `src/bin` start the generated wiring,
+//! The app's own `lib.rs` and binaries start the generated wiring,
 //! whose `app` and `worker` take the app's flags once a module declares one.
 
 use std::ops::Range;
@@ -12,7 +12,7 @@ use syn::{File, Item, ItemUse, UseGroup, UsePath, UseTree, Visibility};
 
 use crate::gen_command::GenError;
 use crate::rustfmt::format_rust;
-use crate::source_edits::{files_with_extension, read};
+use crate::source_edits::read;
 
 const FLAGS: &str = "Flags";
 const WIRED_APP: &str = "wiring::app(";
@@ -42,9 +42,7 @@ pub(crate) fn entry_point_edits(app: &App) -> Result<Vec<EntryPointEdit>, GenErr
     if library.is_file() {
         edits.extend(library_edit(&read(&library)?, flags, &library)?);
     }
-    let mut runners = vec![source.join("main.rs")];
-    runners.extend(files_with_extension(&source.join("bin"), "rs")?);
-    for runner in runners.iter().filter(|runner| runner.is_file()) {
+    for runner in &app.app.binaries {
         edits.extend(runner_edit(&read(runner)?, flags, runner));
     }
     Ok(edits)

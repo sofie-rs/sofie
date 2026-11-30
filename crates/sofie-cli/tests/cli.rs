@@ -522,6 +522,18 @@ fn gen_keeps_the_app_s_entry_points_passing_the_flags_its_wiring_takes() {
         "app/src/bin/worker.rs",
         "fn main() -> sofie::core::Result<()> {\n    sofie::run_worker(shop::MODULES, shop::worker)\n}\n",
     );
+    let other_runners = ["app/src/bin/jobs/main.rs", "app/runners/admin.rs"];
+    for runner in other_runners {
+        fixture.write(
+            runner,
+            "fn main() -> sofie::core::Result<()> {\n    sofie::run_worker(shop::MODULES, shop::worker)\n}\n",
+        );
+    }
+    fixture.write(
+        "app/Cargo.toml",
+        &(fixture.read("app/Cargo.toml")
+            + "\n[[bin]]\nname = \"admin\"\npath = \"runners/admin.rs\"\n"),
+    );
     let flagless = (
         fixture.read("app/src/lib.rs"),
         fixture.read("app/src/main.rs"),
@@ -541,6 +553,8 @@ fn gen_keeps_the_app_s_entry_points_passing_the_flags_its_wiring_takes() {
         "  --> app/src/main.rs:2\n",
         "call `sofie::run_with_flags`",
         "  --> app/src/bin/worker.rs:2\n",
+        "  --> app/src/bin/jobs/main.rs:2\n",
+        "  --> app/runners/admin.rs:2\n",
         "call `sofie::run_worker_with_flags`",
     ] {
         assert!(check.contains(expected), "missing {expected} in {check}");

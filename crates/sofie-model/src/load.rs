@@ -190,6 +190,11 @@ fn read_crate(
         crate_name: package.crate_name.clone(),
         path: directory.to_path_buf(),
         dependencies: package.dependencies.clone(),
+        binaries: package
+            .binaries
+            .iter()
+            .map(|binary| directory.join(binary))
+            .collect(),
         sources: sources.files,
         tests_and_examples,
     };

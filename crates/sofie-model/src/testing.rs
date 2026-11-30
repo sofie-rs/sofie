@@ -75,6 +75,7 @@ pub fn krate(package: &str, path: impl Into<PathBuf>) -> Crate {
         crate_name: crate_name(package),
         path: path.into(),
         dependencies: Vec::new(),
+        binaries: Vec::new(),
         sources: Vec::new(),
         tests_and_examples: Vec::new(),
     }

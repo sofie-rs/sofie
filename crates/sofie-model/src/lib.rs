@@ -124,6 +124,8 @@ pub struct Crate {
     pub crate_name: String,
     pub path: PathBuf,
     pub dependencies: Vec<Dependency>,
+    /// Each binary's root file, as cargo finds them: `src/main.rs`, `src/bin` and `[[bin]]`.
+    pub binaries: Vec<PathBuf>,
     pub sources: Vec<Source>,
     pub tests_and_examples: Vec<Source>,
 }

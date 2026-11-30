@@ -16,6 +16,7 @@ pub(crate) struct Package {
     /// The lib target's name, which `[lib] name` may set apart from the package's.
     pub crate_name: String,
     pub dependencies: Vec<Dependency>,
+    pub binaries: Vec<PathBuf>,
     pub directory: PathBuf,
     pub serves: Vec<String>,
     pub remote: Vec<String>,
@@ -241,6 +242,7 @@ fn package_of(
             .cloned()
             .unwrap_or_else(|| crate_name(name)),
         dependencies: normal_dependencies(package, lib_names),
+        binaries: binaries(package),
         directory,
         serves: names("serves"),
         remote: names("remote"),
@@ -273,6 +275,31 @@ fn lib_name(package: &Value) -> Option<String> {
         })
     })?;
     lib["name"].as_str().map(crate_name)
+}
+
+/// Cargo spells a target's path from the manifest path it lists, never canonically.
+fn binaries(package: &Value) -> Vec<PathBuf> {
+    let directory = package["manifest_path"]
+        .as_str()
+        .and_then(|manifest| Path::new(manifest).parent())
+        .unwrap_or(Path::new(""));
+    let targets = package["targets"].as_array().map_or(&[][..], Vec::as_slice);
+    targets
+        .iter()
+        .filter(|target| {
+            target["kind"]
+                .as_array()
+                .is_some_and(|kinds| kinds.iter().any(|kind| kind == "bin"))
+        })
+        .filter_map(|target| target["src_path"].as_str())
+        .map(|source| {
+            let source = Path::new(source);
+            source
+                .strip_prefix(directory)
+                .unwrap_or(source)
+                .to_path_buf()
+        })
+        .collect()
 }
 
 fn canonical(manifest: &Path) -> Result<PathBuf, ModelError> {

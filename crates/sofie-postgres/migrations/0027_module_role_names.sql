@@ -43,25 +43,30 @@ $$;
 
 -- A role made before is named as its schema and owns it. This database's
 -- objects and grants move to the new role; the old one is dropped once no
--- other database still holds anything of it.
+-- other database still holds anything of it and this login may drop it. Only
+-- a module's schema counts: a login's own schema is named and owned alike.
 DO $$
 DECLARE
-    module record;
+    legacy record;
 BEGIN
-    FOR module IN
+    FOR legacy IN
         SELECT nspname::text AS name FROM pg_namespace
-        WHERE pg_get_userbyid(nspowner) = nspname::text AND nspowner <> CURRENT_USER::regrole
-            AND nspname NOT IN ('sofie', 'public')
+        JOIN pg_roles ON pg_roles.oid = nspowner
+        WHERE rolname = nspname::text AND NOT rolcanlogin
+            AND nspname::text IN (
+                SELECT recorded.module FROM sofie.migrations AS recorded
+                WHERE recorded.module <> 'sofie'
+            )
     LOOP
-        PERFORM sofie.module_role(module.name);
+        PERFORM sofie.module_role(legacy.name);
         EXECUTE format(
-            'REASSIGN OWNED BY %I TO %I', module.name, sofie.module_role_name(module.name)
+            'REASSIGN OWNED BY %I TO %I', legacy.name, sofie.module_role_name(legacy.name)
         );
-        EXECUTE format('DROP OWNED BY %I', module.name);
+        EXECUTE format('DROP OWNED BY %I', legacy.name);
         BEGIN
-            EXECUTE format('DROP ROLE %I', module.name);
+            EXECUTE format('DROP ROLE %I', legacy.name);
         EXCEPTION
-            WHEN dependent_objects_still_exist THEN NULL;
+            WHEN dependent_objects_still_exist OR insufficient_privilege THEN NULL;
         END;
     END LOOP;
 END

@@ -1,5 +1,5 @@
 use sofie_core::SqlValue;
-use sofie_db::{Db, File, MigrationState, MigrationStatus, Migrations};
+use sofie_db::{Db, File, MigrationState, MigrationStatus, Migrations, Superseded};
 use sofie_postgres::Postgres;
 use sofie_testing::TestDatabase;
 
@@ -93,6 +93,7 @@ async fn the_framework_tables_are_migrations_of_module_sofie_applied_first() {
             "0025_messages_actor_area.sql",
             "0026_feed_actor.sql",
             "0027_module_role_names.sql",
+            "0028_module_role_name_length.sql",
         ]
         .map(|name| vec![
             SqlValue::Text("sofie".to_owned()),
@@ -150,6 +151,50 @@ async fn an_applied_migration_that_changed_is_refused() {
         query(&database, "SELECT id FROM shop.items").await,
         vec![vec![SqlValue::Int(1)]]
     );
+}
+
+#[tokio::test]
+async fn a_file_fixed_after_release_is_taken_as_applied_where_its_released_text_ran() {
+    let database = TestDatabase::create().await;
+    let db = Db::new(Postgres::connect(database.url()).unwrap());
+    db.schema()
+        .migrate(&[shop_migrations(&[CREATE_ITEMS, INSERT_ITEM])])
+        .await
+        .unwrap();
+
+    let fixed = File::new("0002_insert_item.sql", b"INSERT INTO items VALUES (3);");
+    let released = &[Superseded {
+        name: "0002_insert_item.sql",
+        checksum: "3e68734cb34d0fdb",
+    }];
+    let modules = [shop_migrations(&[CREATE_ITEMS, fixed]).superseded(released)];
+    db.schema().migrate(&modules).await.unwrap();
+
+    assert_eq!(
+        query(&database, "SELECT id FROM shop.items").await,
+        vec![vec![SqlValue::Int(1)]]
+    );
+    assert_eq!(db.schema().first_pending(&modules).await.unwrap(), None);
+    let statuses = db.schema().migration_status(&modules).await.unwrap();
+    assert!(statuses[1].is_consistent());
+}
+
+#[tokio::test]
+async fn a_database_that_ran_the_released_role_names_migration_still_migrates() {
+    let database = TestDatabase::create().await;
+    let db = Db::new(Postgres::connect(database.url()).unwrap());
+    db.schema().migrate(&[]).await.unwrap();
+    let postgres = Postgres::connect(database.url()).unwrap();
+    sofie_db::query_values(
+        &postgres,
+        "UPDATE sofie.migrations SET checksum = '62cb916c97c9c9dd' \
+         WHERE module = 'sofie' AND name = '0027_module_role_names.sql'",
+        &[],
+    )
+    .await
+    .unwrap();
+
+    db.schema().migrate(&[]).await.unwrap();
 }
 
 #[tokio::test]

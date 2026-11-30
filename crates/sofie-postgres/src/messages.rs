@@ -3,7 +3,7 @@ use std::pin::pin;
 use std::task::Poll;
 
 use sofie_core::{Error, Result};
-use sofie_db::{BoxFuture, MessageSql, Migrations, Wakeups};
+use sofie_db::{BoxFuture, MessageSql, Migrations, Superseded, Wakeups};
 use tokio_postgres::{AsyncMessage, Client, Connection, Socket};
 
 use crate::Postgres;
@@ -43,10 +43,15 @@ pub(crate) const MIGRATIONS: Migrations = Migrations::new(
             "0024_forgotten_principals_at.sql",
             "0025_messages_actor_area.sql",
             "0026_feed_actor.sql",
-            "0027_module_role_names.sql"
+            "0027_module_role_names.sql",
+            "0028_module_role_name_length.sql"
         ]
     ),
-);
+)
+.superseded(&[Superseded {
+    name: "0027_module_role_names.sql",
+    checksum: "62cb916c97c9c9dd",
+}]);
 
 pub(crate) const LISTEN: &str = "LISTEN sofie_messages";
 

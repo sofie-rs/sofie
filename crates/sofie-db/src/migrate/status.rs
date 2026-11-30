@@ -66,7 +66,9 @@ fn module_status(
             let recorded = applied.remove(&(module.clone(), name.to_owned()));
             let state = match recorded {
                 None => MigrationState::Pending,
-                Some(sum) if sum == checksum(&sql) => MigrationState::Applied,
+                Some(recorded) if migrations.takes_as_applied(name, &recorded, &checksum(&sql)) => {
+                    MigrationState::Applied
+                }
                 Some(_) => MigrationState::EditedAfterApplied,
             };
             MigrationStatus {

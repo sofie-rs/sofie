@@ -425,21 +425,36 @@ const LEGACY: &str = "
     CREATE SCHEMA roles_delta AUTHORIZATION roles_delta;
     CREATE TABLE roles_delta.items (id uuid PRIMARY KEY, version int8 NOT NULL);
     ALTER TABLE roles_delta.items OWNER TO roles_delta;
+    INSERT INTO sofie.migrations (module, name, checksum)
+        VALUES ('roles_delta', '0000_module_role.sql', 'legacy');
 ";
+
+async fn migrated_client(database: &TestDatabase) -> tokio_postgres::Client {
+    Db::new(Postgres::connect(database.url()).unwrap())
+        .schema()
+        .migrate(&[])
+        .await
+        .unwrap();
+    let (client, connection) = tokio_postgres::connect(database.url(), tokio_postgres::NoTls)
+        .await
+        .unwrap();
+    tokio::spawn(connection);
+    client
+}
+
+fn moving_roles() -> String {
+    let (_, moving) = ROLE_NAMES.split_once("-- A role made before").unwrap();
+    format!("--{moving}")
+}
 
 #[tokio::test]
 async fn a_role_named_as_its_schema_moves_to_the_database_s_name() {
     let database = TestDatabase::create().await;
     let db = Db::new(Postgres::connect(database.url()).unwrap());
-    db.schema().migrate(&[]).await.unwrap();
-    let (client, connection) = tokio_postgres::connect(database.url(), tokio_postgres::NoTls)
-        .await
-        .unwrap();
-    tokio::spawn(connection);
+    let client = migrated_client(&database).await;
     client.batch_execute(LEGACY).await.unwrap();
-    let (_, moving) = ROLE_NAMES.split_once("-- A role made before").unwrap();
 
-    client.batch_execute(&format!("--{moving}")).await.unwrap();
+    client.batch_execute(&moving_roles()).await.unwrap();
 
     let renamed = client
         .query_one(
@@ -461,4 +476,93 @@ async fn a_role_named_as_its_schema_moves_to_the_database_s_name() {
             .unwrap()
     );
     db.commit(&mut Item::<Delta>::new()).await.unwrap();
+}
+
+/// Postgres's own per-user schema, and a schema no module of this app migrated.
+const FOREIGN_SCHEMAS: &str = "
+    DO $$ BEGIN CREATE ROLE roles_personal LOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+    DO $$ BEGIN CREATE ROLE roles_foreign NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+    CREATE SCHEMA AUTHORIZATION roles_personal;
+    CREATE SCHEMA AUTHORIZATION roles_foreign;
+    INSERT INTO sofie.migrations (module, name, checksum)
+        VALUES ('roles_personal', '0000_module_role.sql', 'legacy');
+";
+
+#[tokio::test]
+async fn a_login_s_own_schema_and_a_schema_of_no_module_keep_their_roles() {
+    let database = TestDatabase::create().await;
+    let client = migrated_client(&database).await;
+    client.batch_execute(FOREIGN_SCHEMAS).await.unwrap();
+
+    client.batch_execute(&moving_roles()).await.unwrap();
+
+    for schema in ["roles_personal", "roles_foreign"] {
+        assert_eq!(
+            schema_owner(&database, schema).await,
+            SqlValue::Text(schema.to_owned())
+        );
+    }
+}
+
+/// A login that may create roles but holds no admin option on a role another app made.
+const SHARED_LEGACY: &str = "
+    DO $$ BEGIN CREATE ROLE roles_migrator NOLOGIN CREATEROLE; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+    DO $$ BEGIN CREATE ROLE roles_epsilon NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+    GRANT roles_epsilon TO roles_migrator;
+    DO $$ BEGIN EXECUTE format('GRANT CREATE ON DATABASE %I TO PUBLIC', current_database()); END $$;
+    CREATE SCHEMA roles_epsilon AUTHORIZATION roles_epsilon;
+    INSERT INTO sofie.migrations (module, name, checksum)
+        VALUES ('roles_epsilon', '0000_module_role.sql', 'legacy');
+    ALTER SCHEMA sofie OWNER TO roles_migrator;
+    ALTER TABLE sofie.messages OWNER TO roles_migrator;
+    ALTER TABLE sofie.history OWNER TO roles_migrator;
+    ALTER TABLE sofie.idempotency OWNER TO roles_migrator;
+    ALTER TABLE sofie.flags OWNER TO roles_migrator;
+    ALTER TABLE sofie.mirror_forgotten OWNER TO roles_migrator;
+    ALTER TABLE sofie.previous_slug OWNER TO roles_migrator;
+    GRANT SELECT ON sofie.migrations TO roles_migrator;
+    SET ROLE roles_migrator;
+";
+
+#[tokio::test]
+async fn a_legacy_role_this_login_may_not_drop_is_left_behind() {
+    let database = TestDatabase::create().await;
+    let client = migrated_client(&database).await;
+    client.batch_execute(SHARED_LEGACY).await.unwrap();
+
+    client.batch_execute(&moving_roles()).await.unwrap();
+
+    let moved = client
+        .query_one(
+            "SELECT pg_get_userbyid(nspowner)::text = sofie.module_role_name('roles_epsilon'),
+                    EXISTS (SELECT FROM pg_roles WHERE rolname = 'roles_epsilon')
+             FROM pg_namespace WHERE nspname = 'roles_epsilon'",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert!(moved.get::<_, bool>(0), "the schema moved to the new role");
+    assert!(moved.get::<_, bool>(1), "the old role is left");
+}
+
+#[tokio::test]
+async fn a_long_module_name_names_the_role_postgres_stores() {
+    let module_name = "roles_with_a_module_name_longer_than_a_digest_fits";
+    let database = TestDatabase::create().await;
+    Db::new(Postgres::connect(database.url()).unwrap())
+        .schema()
+        .migrate(&[module(module_name)])
+        .await
+        .unwrap();
+    let postgres = Postgres::connect(database.url()).unwrap();
+
+    let named = sofie_db::query_values(
+        &postgres,
+        "SELECT sofie.module_role_name($1)",
+        &[SqlValue::Text(module_name.to_owned())],
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(named[0][0], schema_owner(&database, module_name).await);
 }

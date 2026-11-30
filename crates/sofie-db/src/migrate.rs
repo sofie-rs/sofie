@@ -20,6 +20,15 @@ pub struct Migrations {
     files: &'static [File],
     sqlite: &'static [File],
     pub(crate) aggregates: &'static [AggregateTable],
+    superseded: &'static [Superseded],
+}
+
+/// The checksum a released text of a file had, still taken as applied after a fix to the file
+/// that a database which ran the old text needs no rerun of.
+#[derive(Clone, Copy, Debug)]
+pub struct Superseded {
+    pub name: &'static str,
+    pub checksum: &'static str,
 }
 
 impl Migrations {
@@ -30,6 +39,7 @@ impl Migrations {
             files,
             sqlite: &[],
             aggregates: &[],
+            superseded: &[],
         }
     }
 
@@ -43,6 +53,19 @@ impl Migrations {
     #[must_use]
     pub const fn aggregates(self, aggregates: &'static [AggregateTable]) -> Self {
         Self { aggregates, ..self }
+    }
+
+    #[must_use]
+    pub const fn superseded(self, superseded: &'static [Superseded]) -> Self {
+        Self { superseded, ..self }
+    }
+
+    pub(crate) fn takes_as_applied(&self, name: &str, recorded: &str, sum: &str) -> bool {
+        recorded == sum
+            || self
+                .superseded
+                .iter()
+                .any(|earlier| earlier.name == name && earlier.checksum == recorded)
     }
 
     fn in_name_order(&self, engine: Engine) -> Result<Vec<(&'static str, Cow<'static, str>)>> {
@@ -129,8 +152,8 @@ impl Schema<'_> {
         let framework = dialect.framework_migrations();
         for migrations in std::iter::once(&framework).chain(modules) {
             for (name, sql) in migrations.in_name_order(dialect.engine())? {
-                let module = migrations.module;
-                if !is_applied(&applied, module, name, &checksum(&sql))? {
+                if !is_applied(&applied, migrations, name, &checksum(&sql))? {
+                    let module = migrations.module;
                     return Ok(Some(PendingMigration { module, name }));
                 }
             }
@@ -154,7 +177,7 @@ async fn migrate_under(db: &Db, modules: &[Migrations], lock: Option<&str>) -> R
     let applied = applied_migrations(db).await?;
     for migrations in std::iter::once(&framework).chain(modules) {
         for (name, sql) in migrations.in_name_order(dialect.engine())? {
-            apply_unless_applied(db, &applied, migrations.module, name, &sql, lock).await?;
+            apply_unless_applied(db, &applied, migrations, name, &sql, lock).await?;
         }
     }
     Ok(())
@@ -170,21 +193,21 @@ fn locked(lock: Option<&str>, steps: Vec<Step>) -> Vec<Step> {
 async fn apply_unless_applied(
     db: &Db,
     applied: &Applied,
-    module: &str,
+    migrations: &Migrations,
     name: &str,
     sql: &str,
     lock: Option<&str>,
 ) -> Result<()> {
     let sum = checksum(sql);
-    if is_applied(applied, module, name, &sum)? {
+    if is_applied(applied, migrations, name, &sum)? {
         return Ok(());
     }
-    let Err(error) = apply(db, module, name, sql, &sum, lock).await else {
+    let Err(error) = apply(db, migrations.module, name, sql, &sum, lock).await else {
         return Ok(());
     };
     // Its record explains the failure if another process applied it meanwhile.
     let now = applied_migrations(db).await?;
-    if is_applied(&now, module, name, &sum)? {
+    if is_applied(&now, migrations, name, &sum)? {
         return Ok(());
     }
     Err(error)
@@ -240,10 +263,11 @@ async fn apply(
     db.transaction(locked(lock, steps)).await.map_err(failed)
 }
 
-fn is_applied(applied: &Applied, module: &str, name: &str, sum: &str) -> Result<bool> {
+fn is_applied(applied: &Applied, migrations: &Migrations, name: &str, sum: &str) -> Result<bool> {
+    let module = migrations.module;
     match applied.get(&(module.to_owned(), name.to_owned())) {
         None => Ok(false),
-        Some(recorded) if recorded == sum => Ok(true),
+        Some(recorded) if migrations.takes_as_applied(name, recorded, sum) => Ok(true),
         Some(_) => Err(Error::internal_message(format!(
             "migration {module}/{name} changed after it was applied"
         ))),

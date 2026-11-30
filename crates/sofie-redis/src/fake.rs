@@ -123,7 +123,8 @@ impl FakeRedis {
         self.refuse_after(usize::MAX);
     }
 
-    pub fn lose_next_reply(&self) {
+    #[cfg(test)]
+    pub(crate) fn lose_next_reply(&self) {
         self.shared.losing_reply.store(true, Ordering::SeqCst);
     }
 

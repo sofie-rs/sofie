@@ -1,6 +1,9 @@
 use std::path::PathBuf;
 
+use proc_macro2::{TokenStream, TokenTree};
+use quote::ToTokens;
 use sofie_model::App;
+use syn::{Item, UseTree};
 
 use super::Edits;
 use crate::gen_command::GenError;
@@ -188,12 +191,38 @@ fn defined_area(app: &App, name: &str) -> Result<String, GenError> {
 /// already means something else here.
 fn importable<'path>(text: &str, type_path: &'path str) -> Option<(String, &'path str)> {
     let (parent, name) = type_path.rsplit_once("::")?;
-    let with_import = add_import(text, &format!("use {parent}"), name);
-    let already_imported = with_import == text;
-    if !already_imported && names(&text.replace(type_path, ""), name) {
+    let file = syn::parse_file(text).ok()?;
+    let already_imported = file
+        .items
+        .iter()
+        .any(|item| matches!(item, Item::Use(import) if binds(&import.tree, "", name, type_path)));
+    if already_imported {
+        return Some((text.to_owned(), name));
+    }
+    if names(file.to_token_stream(), name) {
         return None;
     }
-    Some((with_import, name))
+    Some((add_import(text, &format!("use {parent}"), name), name))
+}
+
+fn binds(tree: &UseTree, prefix: &str, name: &str, type_path: &str) -> bool {
+    let joined = |ident: &syn::Ident| {
+        if prefix.is_empty() {
+            ident.to_string()
+        } else {
+            format!("{prefix}::{ident}")
+        }
+    };
+    match tree {
+        UseTree::Path(path) => binds(&path.tree, &joined(&path.ident), name, type_path),
+        UseTree::Name(used) => used.ident == name && joined(&used.ident) == type_path,
+        UseTree::Rename(rename) => rename.rename == name && joined(&rename.ident) == type_path,
+        UseTree::Glob(_) => false,
+        UseTree::Group(group) => group
+            .items
+            .iter()
+            .any(|item| binds(item, prefix, name, type_path)),
+    }
 }
 
 /// Each area named by its type alone where it can be imported, by its full path otherwise.
@@ -212,15 +241,12 @@ fn imported_names<const AREAS: usize>(
     (imported, names)
 }
 
-fn names(text: &str, name: &str) -> bool {
-    text.match_indices(name).any(|(found, _)| {
-        is_identifier_end(text[..found].chars().next_back())
-            && is_identifier_end(text[found + name.len()..].chars().next())
+fn names(tokens: TokenStream, name: &str) -> bool {
+    tokens.into_iter().any(|token| match token {
+        TokenTree::Ident(ident) => ident == name,
+        TokenTree::Group(group) => names(group.stream(), name),
+        TokenTree::Punct(_) | TokenTree::Literal(_) => false,
     })
-}
-
-fn is_identifier_end(next: Option<char>) -> bool {
-    next.is_none_or(|next| !(next.is_alphanumeric() || next == '_'))
 }
 
 /// The wiring's app gets one `.area(…)` more, the first turning it into a chain. Its
@@ -327,18 +353,24 @@ mod tests {
     fn an_area_path_ending_another_keeps_its_own_name() {
         let library = "pub async fn app(db: Db) -> Result<App> {\n    wiring::app(db)\n}\n";
 
-        let mounted = super::library_mounting(
-            library,
-            "sofie_tenancy",
-            &["a_contract::area::Staff", "b_a_contract::area::Staff"],
-            &|[first, second]| vec![format!("routes::<{first}, {second}>")],
-        )
-        .unwrap();
+        let mount = |areas| {
+            super::library_mounting(library, "sofie_tenancy", &areas, &|[first, second]| {
+                vec![format!("routes::<{first}, {second}>")]
+            })
+            .unwrap()
+        };
 
+        let mounted = mount(["a_contract::area::Staff", "b_a_contract::area::Staff"]);
         assert!(
             mounted.contains("routes::<Staff, b_a_contract::area::Staff>"),
             "{mounted}"
         );
+        let mounted = mount(["b_a_contract::area::Staff", "a_contract::area::Staff"]);
+        assert!(
+            mounted.contains("routes::<Staff, a_contract::area::Staff>"),
+            "{mounted}"
+        );
+        assert_eq!(mounted.matches("use ").count(), 1, "{mounted}");
     }
 
     #[test]

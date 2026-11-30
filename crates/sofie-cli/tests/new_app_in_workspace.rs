@@ -77,7 +77,9 @@ fn an_app_whose_root_a_member_glob_names_is_refused_before_anything_is_written()
         .replace("\"tools/lint\",", "\"tools/lint\",\n    \"examples/*\",");
     fs::write(&manifest_path, &globbed).unwrap();
 
-    let error = new_app(&root.join("examples"), "demo").unwrap_err().to_string();
+    let error = new_app(&root.join("examples"), "demo")
+        .unwrap_err()
+        .to_string();
 
     assert!(error.contains("\"examples/*\""), "{error}");
     assert_eq!(fs::read_to_string(&manifest_path).unwrap(), globbed);

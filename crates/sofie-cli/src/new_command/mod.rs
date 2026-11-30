@@ -147,7 +147,7 @@ fn write_member_app(
     let prefix = workspace::member_prefix(workspace, parent)? + name;
     let text = read(workspace)?;
     let members = [format!("{prefix}/app"), format!("{prefix}/modules/*")];
-    let joined = workspace::joined(workspace, &text, &members)?;
+    let joined = workspace::joined(workspace, &text, &prefix, &members)?;
     journal.write(workspace, &joined)?;
     write_all(journal, &parent.join(name), &app_files(name, &joined))
 }

@@ -76,7 +76,21 @@ pub(super) fn lints_section(workspace: &str) -> &'static str {
 
 /// The enclosing workspace with the framework crates declared, a checkout's by a path relative
 /// to it, and `members` listed after the ones it has.
-pub(super) fn joined(workspace: &Path, text: &str, members: &[String]) -> Result<String, GenError> {
+pub(super) fn joined(
+    workspace: &Path,
+    text: &str,
+    app_root: &str,
+    members: &[String],
+) -> Result<String, GenError> {
+    if let Some(member) = member_naming(text, app_root) {
+        // Excluding the app root would exclude its crates too, which `members` names only by glob.
+        return Err(GenError::Usage(format!(
+            "{} lists the member \"{member}\", which takes {app_root} as a crate, but an app's \
+             root holds no Cargo.toml and cargo would refuse the workspace; make the app in a \
+             directory no member names",
+            workspace.display()
+        )));
+    }
     let root = workspace.parent().unwrap_or(workspace);
     let declared = FRAMEWORK.iter().fold(text.to_owned(), |text, package| {
         let line = framework_declaration(package, &framework_source_in(package, root));
@@ -92,11 +106,58 @@ pub(super) fn joined(workspace: &Path, text: &str, members: &[String]) -> Result
     })
 }
 
+/// The member, a path or a glob as cargo expands one, that names `directory`.
+fn member_naming(manifest: &str, directory: &str) -> Option<String> {
+    let (open, close) = members_list(manifest)?;
+    manifest[open + 1..close]
+        .split(',')
+        .map(|member| member.trim().trim_matches('"'))
+        .find(|member| !member.is_empty() && path_matches(member, directory))
+        .map(str::to_owned)
+}
+
+fn path_matches(pattern: &str, path: &str) -> bool {
+    let patterns: Vec<&str> = pattern.trim_end_matches('/').split('/').collect();
+    let components: Vec<&str> = path.split('/').collect();
+    patterns.len() == components.len()
+        && patterns
+            .iter()
+            .zip(&components)
+            .all(|(pattern, component)| component_matches(pattern.as_bytes(), component.as_bytes()))
+}
+
+fn component_matches(pattern: &[u8], name: &[u8]) -> bool {
+    match (pattern.split_first(), name.split_first()) {
+        (None, None) => true,
+        (Some((b'*', rest)), _) => {
+            component_matches(rest, name)
+                || name
+                    .split_first()
+                    .is_some_and(|(_, name)| component_matches(pattern, name))
+        }
+        (Some((b'?', rest)), Some((_, name))) => component_matches(rest, name),
+        (Some((expected, rest)), Some((found, name))) => {
+            expected == found && component_matches(rest, name)
+        }
+        _ => false,
+    }
+}
+
+/// Where the `members` list under `[workspace]` opens and closes.
+fn members_list(manifest: &str) -> Option<(usize, usize)> {
+    let (_, body_start, body_end) = toml_table(manifest, "[workspace]")?;
+    let body = &manifest[body_start..body_end];
+    let key = dependency_line_start(body, "members")?;
+    let open = body_start + key + body[key..].find('[')?;
+    let close = open + manifest[open..].find(']')?;
+    Some((open, close))
+}
+
 /// Adds each of `members` the list lacks, in its layout: one per line or all on one.
 pub(super) fn with_members(manifest: &str, members: &[String]) -> Option<String> {
     let (_, body_start, body_end) = toml_table(manifest, "[workspace]")?;
     let body = &manifest[body_start..body_end];
-    let Some(key) = dependency_line_start(body, "members") else {
+    if dependency_line_start(body, "members").is_none() {
         let listed: Vec<String> = members.iter().map(|member| quoted(member)).collect();
         let line = format!("members = [{}]\n", listed.join(", "));
         return Some(format!(
@@ -104,9 +165,8 @@ pub(super) fn with_members(manifest: &str, members: &[String]) -> Option<String>
             &manifest[..body_start],
             &manifest[body_start..]
         ));
-    };
-    let open = body_start + key + body[key..].find('[')?;
-    let close = open + manifest[open..].find(']')?;
+    }
+    let (open, close) = members_list(manifest)?;
     let listed = &manifest[open + 1..close];
     let missing: Vec<String> = members
         .iter()
@@ -149,7 +209,7 @@ fn quoted(member: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{package_section, with_members};
+    use super::{member_naming, package_section, with_members};
 
     fn members(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
@@ -182,5 +242,21 @@ mod tests {
             package_section("demo", workspace),
             "[package]\nname = \"demo\"\nedition.workspace = true\nversion = \"0.1.0\"\npublish = false\n"
         );
+    }
+
+    #[test]
+    fn a_member_glob_taking_the_app_root_as_a_crate_is_found() {
+        let workspace = "[workspace]\nmembers = [\n    \"crates/*\",\n    \"tools/c?i\",\n]\n";
+
+        assert_eq!(
+            member_naming(workspace, "crates/demo").as_deref(),
+            Some("crates/*")
+        );
+        assert_eq!(
+            member_naming(workspace, "tools/cli").as_deref(),
+            Some("tools/c?i")
+        );
+        assert_eq!(member_naming(workspace, "crates/demo/app"), None);
+        assert_eq!(member_naming(workspace, "demo"), None);
     }
 }

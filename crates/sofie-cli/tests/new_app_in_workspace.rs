@@ -66,3 +66,20 @@ fn an_app_inside_a_workspace_joins_it_and_a_module_adds_its_contract_there() {
             .is_file()
     );
 }
+
+#[test]
+fn an_app_whose_root_a_member_glob_names_is_refused_before_anything_is_written() {
+    let directory = enclosing_workspace();
+    let root = directory.root().canonicalize().unwrap();
+    let manifest_path = root.join("Cargo.toml");
+    let globbed = fs::read_to_string(&manifest_path)
+        .unwrap()
+        .replace("\"tools/lint\",", "\"tools/lint\",\n    \"examples/*\",");
+    fs::write(&manifest_path, &globbed).unwrap();
+
+    let error = new_app(&root.join("examples"), "demo").unwrap_err().to_string();
+
+    assert!(error.contains("\"examples/*\""), "{error}");
+    assert_eq!(fs::read_to_string(&manifest_path).unwrap(), globbed);
+    assert!(!root.join("examples/demo").exists());
+}

@@ -1166,8 +1166,8 @@ fn a_form_skips_only_fields_of_its_input_that_it_may_go_without() {
     );
     assert_eq!(
         message("email"),
-        "`Form` `f` skips `email`, which the input requires; show it, or make it an `Option` \
-         the action fills"
+        "`Form` `f` skips `email`, which the input requires; show it, or take it out of the \
+         input and have the action set it, as a caller can still post it"
     );
     assert!(message("no-te").contains("quoted field names"));
     let shown = Template::parse(

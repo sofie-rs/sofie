@@ -203,8 +203,8 @@ impl Form {
                 }
                 Some(described) if is_required(described) => bail!(
                     self.position,
-                    "`Form` `{}` skips `{name}`, which the input requires; show it, or make it \
-                     an `Option` the action fills",
+                    "`Form` `{}` skips `{name}`, which the input requires; show it, or take it \
+                     out of the input and have the action set it, as a caller can still post it",
                     self.id
                 ),
                 Some(_) => {}

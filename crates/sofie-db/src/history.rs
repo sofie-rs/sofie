@@ -58,42 +58,56 @@ impl Behavior for RecordsChanges {
     fn written(&self, _write: &Write<'_>, _values: &mut [SqlValue]) {}
 
     fn planned(&self, write: &Write<'_>, plan: &mut Plan<'_>) -> Result<()> {
-        let dialect = plan.dialect();
-        let fields: Vec<serde_json::Value> = write
+        let fields = write
             .changed_fields()
             .into_iter()
             .map(serde_json::Value::from)
             .collect();
-        let columns = [
-            "id",
-            "record_table",
-            "record",
-            "owner",
-            "change",
-            "fields",
-            "actor",
-            "action",
-            "changed_at",
-        ];
-        let params = vec![
-            SqlValue::Uuid(Uuid::now_v7()?),
-            SqlValue::Text(record_table(write.table.schema, write.table.name)),
-            SqlValue::Uuid(write.id),
-            write.owner.map_or(SqlValue::Null, SqlValue::Uuid),
-            SqlValue::Text(ChangeKind::of(write).name().to_owned()),
-            SqlValue::Json(fields.into()),
-            write.stamp.actor.map_or(SqlValue::Null, SqlValue::Uuid),
-            write
-                .stamp
-                .action
-                .map_or(SqlValue::Null, |action| SqlValue::Text(action.to_owned())),
-            SqlValue::Timestamp(write.stamp.now.timestamp()),
-        ];
-        let table = history_table(dialect);
-        let sql = crate::sql::insert(dialect, &table, &columns);
-        plan.push(Step::statement(sql, params, None));
-        Ok(())
+        record_change(write, ChangeKind::of(write), fields, plan)
     }
+
+    #[cfg(feature = "retention")]
+    fn erased(&self, write: &Write<'_>, plan: &mut Plan<'_>) -> Result<()> {
+        record_change(write, ChangeKind::Erased, Vec::new(), plan)
+    }
+}
+
+fn record_change(
+    write: &Write<'_>,
+    kind: ChangeKind,
+    fields: Vec<serde_json::Value>,
+    plan: &mut Plan<'_>,
+) -> Result<()> {
+    let dialect = plan.dialect();
+    let columns = [
+        "id",
+        "record_table",
+        "record",
+        "owner",
+        "change",
+        "fields",
+        "actor",
+        "action",
+        "changed_at",
+    ];
+    let params = vec![
+        SqlValue::Uuid(Uuid::now_v7()?),
+        SqlValue::Text(record_table(write.table.schema, write.table.name)),
+        SqlValue::Uuid(write.id),
+        write.owner.map_or(SqlValue::Null, SqlValue::Uuid),
+        SqlValue::Text(kind.name().to_owned()),
+        SqlValue::Json(fields.into()),
+        write.stamp.actor.map_or(SqlValue::Null, SqlValue::Uuid),
+        write
+            .stamp
+            .action
+            .map_or(SqlValue::Null, |action| SqlValue::Text(action.to_owned())),
+        SqlValue::Timestamp(write.stamp.now.timestamp()),
+    ];
+    let table = history_table(dialect);
+    let sql = crate::sql::insert(dialect, &table, &columns);
+    plan.push(Step::statement(sql, params, None));
+    Ok(())
 }
 
 fn history_table(dialect: &dyn Dialect) -> String {
@@ -110,6 +124,8 @@ pub enum ChangeKind {
     Updated,
     Deleted,
     Restored,
+    /// Deleted for good by `delete_permanently`.
+    Erased,
 }
 
 impl ChangeKind {
@@ -132,6 +148,7 @@ impl Variants for ChangeKind {
         ("UPDATED", Self::Updated),
         ("DELETED", Self::Deleted),
         ("RESTORED", Self::Restored),
+        ("ERASED", Self::Erased),
     ];
 }
 

@@ -537,6 +537,54 @@ async fn a_record_deleted_permanently_leaves_its_mirrors_and_its_previous_slugs(
     );
 }
 
+struct Discontinued;
+
+impl serde::Serialize for Discontinued {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_unit_struct("Discontinued")
+    }
+}
+
+impl sofie_db::Input for Discontinued {
+    fn from_json(_: serde_json::Value) -> Result<Self> {
+        Ok(Self)
+    }
+}
+
+impl sofie_db::Event for Discontinued {
+    const NAME: &'static str = "catalog.Discontinued";
+}
+
+#[tokio::test]
+async fn a_record_deleted_permanently_raises_its_pending_events_and_records_its_erasure() {
+    let (database, db) = catalog().await;
+    let shop = Uuid::now_v7().unwrap();
+    let mut scarf = added(&db, shop, "Scarf").await;
+    let id = scarf.id();
+    scarf.meta_mut().raise(Discontinued).unwrap();
+
+    db.commit_with(
+        &mut scarf.delete_permanently(),
+        Vec::new(),
+        Reach::OwnedBy(shop),
+    )
+    .await
+    .unwrap();
+
+    let raised = sofie_db::query_values(
+        &Postgres::connect(database.url()).unwrap(),
+        "SELECT count(*) FROM sofie.messages WHERE name = 'catalog.Discontinued'",
+        &[],
+    )
+    .await
+    .unwrap();
+    assert_eq!(raised, [[SqlValue::Int(1)]]);
+    let history = Product::history(&db.read(), id).await.unwrap();
+    let kinds: Vec<ChangeKind> = history.iter().map(|change| change.kind).collect();
+    assert_eq!(kinds, [ChangeKind::Created, ChangeKind::Erased]);
+    assert_eq!(history[1].actor, Some(shop));
+}
+
 /// Every message queued from now on, in `public.queued`.
 async fn noting_queued(database: &TestDatabase) -> Postgres {
     let raw = Postgres::connect(database.url()).unwrap();

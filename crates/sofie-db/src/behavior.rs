@@ -44,6 +44,13 @@ pub trait Behavior: Sync {
         Ok(())
     }
 
+    /// Runs when `delete_permanently` erases one record, after `pruned`; `write` holds it as loaded.
+    #[cfg(feature = "retention")]
+    fn erased(&self, write: &Write<'_>, plan: &mut Plan<'_>) -> Result<()> {
+        let _ = (write, plan);
+        Ok(())
+    }
+
     /// Names the behavior in errors, which see it only as `dyn Behavior`.
     fn name(&self) -> &'static str {
         std::any::type_name::<Self>()

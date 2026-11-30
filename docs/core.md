@@ -439,9 +439,11 @@ while let Some(order) = stale.next().await? { … }
 - `record.delete_permanently()` (with `retention`) erases a loaded record
   for good, as an erasure request needs: the returned `Erased<A>` is an
   outcome committed like any other, deleting the row, its child rows and the
-  behaviors' rows of it (previous slugs) in one transaction, and raising the
-  change event and `<Aggregate>Pruned` a prune raises (see Retention), so
-  mirrors drop the record and caches and live screens refresh. It deletes
+  behaviors' rows of it (previous slugs) in one transaction, raising the
+  events raised on the record before and the change event and
+  `<Aggregate>Pruned` a prune raises (see Retention), so mirrors drop the
+  record and caches and live screens refresh; with `RecordsChanges` its
+  history gets an `ERASED` row. It deletes
   only at the version loaded, so a stale copy is a `Conflict` that deletes
   nothing, and an owned area may erase only its principal's records, as its
   saves (a record owned through its parent is checked in the database,

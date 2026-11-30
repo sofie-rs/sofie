@@ -11,7 +11,7 @@ use crate::delivery::WebhookDelivery;
 use crate::endpoint::{
     Disabled, WebhookEndpoint, WebhookEndpointId, checked_description, checked_events, checked_url,
 };
-use crate::{WebhookArea, WebhookEvent, jobs};
+use crate::{Managing, WebhookArea, WebhookEvent, jobs};
 
 /// Each endpoint is a fan-out target for every event, so an owner keeps a few.
 const MAXIMUM_ENDPOINTS: usize = 20;
@@ -83,6 +83,7 @@ struct NewWebhookEndpoint {
 }
 
 async fn create<A: WebhookArea>(
+    _managing: Managing,
     me: Principal<A>,
     input: NewWebhookEndpoint,
     read: Read,
@@ -122,6 +123,7 @@ struct WebhookEndpointChange {
 }
 
 async fn change<A: WebhookArea>(
+    _managing: Managing,
     mut endpoint: WebhookEndpoint,
     input: WebhookEndpointChange,
     clock: Clock,
@@ -146,12 +148,13 @@ async fn change<A: WebhookArea>(
 }
 
 /// Deliveries still waiting are given up when their turn comes.
-async fn delete(mut endpoint: WebhookEndpoint) -> Result<WebhookEndpoint> {
+async fn delete(_managing: Managing, mut endpoint: WebhookEndpoint) -> Result<WebhookEndpoint> {
     endpoint.delete();
     Ok(endpoint)
 }
 
 async fn rotate(
+    _managing: Managing,
     mut endpoint: WebhookEndpoint,
     sealing: Sealing,
     clock: Clock,
@@ -165,7 +168,7 @@ async fn rotate(
     })
 }
 
-async fn test(endpoint: WebhookEndpoint, clock: Clock) -> Result<Queuing> {
+async fn test(_managing: Managing, endpoint: WebhookEndpoint, clock: Clock) -> Result<Queuing> {
     let now = clock.now();
     let body = sofie::serde_json::json!({
         "type": TEST.name,
@@ -183,7 +186,11 @@ struct DeliveryFilter {
     endpoint: Option<WebhookEndpointId>,
 }
 
-async fn list_deliveries(read: Read, filter: Query<DeliveryFilter>) -> Result<DeliveryList> {
+async fn list_deliveries(
+    _managing: Managing,
+    read: Read,
+    filter: Query<DeliveryFilter>,
+) -> Result<DeliveryList> {
     let mut query = WebhookDelivery::query().latest().limit(LISTED_DELIVERIES);
     if let Some(endpoint) = filter.0.endpoint {
         query = query.where_(WebhookDelivery::ENDPOINT.eq(endpoint));
@@ -191,7 +198,11 @@ async fn list_deliveries(read: Read, filter: Query<DeliveryFilter>) -> Result<De
     Ok(DeliveryList(query.all(&read).await?))
 }
 
-async fn resend(mut delivery: WebhookDelivery, clock: Clock) -> Result<Queuing> {
+async fn resend(
+    _managing: Managing,
+    mut delivery: WebhookDelivery,
+    clock: Clock,
+) -> Result<Queuing> {
     let now = clock.now();
     delivery.resend(now);
     let queued = jobs::queue_delivery(&delivery, now)?;

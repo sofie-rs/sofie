@@ -153,7 +153,7 @@ sofie-cli                               sofie new, gen, check, fix, docs, openap
 | `sofie` | Re-exports everything an app uses, with features: `default = ["engine", "postgres", "postgres-tls", "trusted-proxies"]` | — |
 | `sofie-identity` | A module on the facade: accounts, memberships per area, `Password` and `PasswordHash` (Argon2id in the PHC string format; older PBKDF2 hashes still verify and are rehashed at sign-in), sign-up, in and out; it checks membership itself before signing in, and creates it in the sign-up commit. `remove_membership` removes one and ends the account's sessions in that area, and the impersonations it started, in the same commit. Signing up answers alike for a new and a taken address and signs nobody in. Members land on the area's `MemberArea::HOME` once signed in, which `sofie gen` writes into the contract as the area's first screen route without path parameters (modules in crate-name order, routes in declaration order); writing `impl sofie_identity::MemberArea` in the contract yourself pins `HOME` and stops the generated one. Its `testing` feature adds `TestMember` (`TestPrincipal::<A>::member(&app)`) and `signed_up`, which sign up and then in | An app with its own identity |
 | `sofie-tenancy` | A module on the facade and sofie-identity: organizations as owners (an organization area is an `OrganizationArea`, whose principal is `Organization` and which names its `HOME`), members with an owner, admin or member role, invitations mailed as signed links, and with `billing` members held to the plan's seats | Every app without organizations |
-| `sofie-webhooks` | A module on the facade: each owner's webhook endpoints (an `https` URL, the events of its area's `WebhookArea::WEBHOOK_EVENTS` it subscribes to or `*`, a sealed secret), `Webhooks::send(owner, &event, &data)` queued with the commit, one delivery per subscribed endpoint signed as Standard Webhooks and retried for about a day, its JSON routes (`routes::<A>`, listed in `ROUTES`) | Every app that tells no other system of its events |
+| `sofie-webhooks` | A module on the facade: each owner's webhook endpoints (an `https` URL, the events of its area's `WebhookArea::WEBHOOK_EVENTS` it subscribes to or `*`, a sealed secret), `Webhooks::send(owner, &event, &data)` queued with the commit, one delivery per subscribed endpoint signed as Standard Webhooks and retried for about a day, its JSON routes (`routes::<A>`, listed in `ROUTES`), whose changes and delivery log `WebhookArea::managing` may keep for some (an organization area for its admins, `Acting::managing`) | Every app that tells no other system of its events |
 | `sofie-content` | A module on the facade: markdown pages with slugs (previous ones answered with a 301), publishing, search, link-preview tags and a sitemap | Every app without written pages |
 | `sofie-cli` | The `sofie` command | Not in any binary |
 
@@ -629,7 +629,9 @@ stays local.
   or `embed!("migrations", [names])` for a crate's own folder) and named by
   their file name. They are applied in the order of the number
   their names start with (`10_x` after `9_y`) and recorded with a checksum, so
-  an applied file that is edited later is refused. A byte-order mark and CRLF
+  an applied file that is edited later is refused, unless its old checksum is
+  listed with `Migrations::superseded` (a released file fixed in place for
+  databases that have not run it yet). A byte-order mark and CRLF
   line ends are dropped before both, so a checkout's line ends change nothing. `sofie db fresh`
   rebuilds a database on this machine from scratch: it drops the schema of
   every module and the framework's and migrates again, refusing any other

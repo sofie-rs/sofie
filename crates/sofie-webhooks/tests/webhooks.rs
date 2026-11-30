@@ -6,7 +6,7 @@ use ring::hmac;
 use serde_json::{Value, json};
 use sofie::core::encoding::base64::{self, STANDARD};
 use sofie::db::{BoxFuture, Db, Queued};
-use sofie::http::{Access, AreaPrincipal};
+use sofie::http::{Access, AreaPrincipal, Method, RequestContext, RoutePath};
 use sofie::prelude::*;
 use sofie_testing::{TestApp, TestCaller, TestPrincipal};
 use sofie_webhooks::{WebhookArea, WebhookEvent, WebhookSender, Webhooks};
@@ -32,6 +32,28 @@ impl Area for Member {
 
 impl WebhookArea for Member {
     const WEBHOOK_EVENTS: &'static [WebhookEvent] = &[PAID, REFUNDED];
+}
+
+/// Where the principal is shared, as an organization is, and its viewer may not manage.
+struct Viewing;
+
+impl Area for Viewing {
+    const NAME: &'static str = "viewing";
+    const PREFIX: &'static str = "/viewing";
+    const SIGN_IN: &'static str = "/sign-in";
+    type Principal = Customer;
+}
+
+impl WebhookArea for Viewing {
+    const WEBHOOK_EVENTS: &'static [WebhookEvent] = &[PAID, REFUNDED];
+
+    fn managing<M: Send>(
+        _context: &mut RequestContext<Self, M>,
+    ) -> impl Future<Output = Result<()>> + Send {
+        std::future::ready(Err(Error::Rule(
+            "Only a manager changes webhooks.".to_owned(),
+        )))
+    }
 }
 
 async fn pay(me: Principal<Member>, webhooks: Webhooks) -> Result<Queued> {
@@ -101,7 +123,8 @@ async fn started() -> (TestApp, Arc<Receiver>) {
             db.schema().migrate(&[sofie_webhooks::migrations()]).await?;
             Ok(App::new(db)
                 .area::<Member>("sofie_webhooks", sofie_webhooks::routes::<Member>)
-                .area::<Member>("orders", orders))
+                .area::<Member>("orders", orders)
+                .area::<Viewing>("sofie_webhooks", sofie_webhooks::routes::<Viewing>))
         },
         |db| sofie_webhooks::worker(sofie::worker::Worker::new(db)),
     )
@@ -348,4 +371,44 @@ async fn a_disabled_endpoint_hears_nothing_until_enabled() {
 
     assert_eq!(while_disabled, 0);
     assert_eq!(receiver.sent().len(), 1);
+}
+
+#[tokio::test]
+async fn an_area_that_refuses_managing_lists_endpoints_but_changes_and_shows_no_delivery() {
+    let (app, _receiver) = started().await;
+    let owner = TestPrincipal::<Member>::fresh(&app);
+    let endpoint = created(&app.as_(&owner), json!(["order.paid"])).await;
+    let id = endpoint["id"].as_str().unwrap();
+    let viewer = app.as_(&TestPrincipal::<Viewing>::new(owner.id()));
+    let refused = [
+        RoutePath::new(Method::POST, "/viewing/webhooks".to_owned()),
+        RoutePath::new(Method::PATCH, format!("/viewing/webhooks/{id}")),
+        RoutePath::new(Method::DELETE, format!("/viewing/webhooks/{id}")),
+        RoutePath::new(Method::POST, format!("/viewing/webhooks/{id}/secret")),
+        RoutePath::new(Method::POST, format!("/viewing/webhooks/{id}/test")),
+        RoutePath::new(Method::GET, "/viewing/webhooks/deliveries".to_owned()),
+        RoutePath::new(
+            Method::POST,
+            format!("/viewing/webhooks/deliveries/{id}/resend"),
+        ),
+    ];
+
+    let listed = viewer.get("/viewing/webhooks").accept_json().await.json();
+    for path in &refused {
+        let answer = viewer
+            .request(path)
+            .accept_json()
+            .json(&json!({ "url": "https://attacker.example.com", "events": ["order.paid"] }))
+            .await;
+        assert_eq!(answer.status, 422, "{path:?}");
+    }
+
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    let unchanged = app
+        .as_(&owner)
+        .get("/account/webhooks")
+        .accept_json()
+        .await
+        .json();
+    assert_eq!(unchanged[0]["url"], "https://hooks.example.com/in");
 }

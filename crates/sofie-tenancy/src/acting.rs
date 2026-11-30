@@ -32,6 +32,14 @@ impl Acting {
         self.member
     }
 
+    /// For what another module keeps for the organization's admins, such as its webhooks.
+    pub fn managing(&self) -> Result<()> {
+        if !self.role().manages_members() {
+            return Err(ADMINS_ONLY.into());
+        }
+        Ok(())
+    }
+
     pub(crate) fn owning(&self) -> Result<()> {
         if self.role() != OrganizationRole::Owner {
             return Err(ONLY_AN_OWNER.into());
@@ -39,6 +47,11 @@ impl Acting {
         Ok(())
     }
 }
+
+const ADMINS_ONLY: RuleText = RuleText::new(
+    "tenancy.rule.admins_only",
+    "Only an owner or an admin of the organization does this.",
+);
 
 const ONLY_AN_OWNER: RuleText = RuleText::new(
     "tenancy.rule.only_an_owner",

@@ -4,7 +4,7 @@ use sofie::db::Db;
 use sofie::prelude::*;
 use sofie_identity::{Account, MemberArea, Memberships};
 use sofie_tenancy::{
-    MemberJoined, MemberLeft, MemberRoleChanged, Organization, OrganizationArea,
+    Acting, MemberJoined, MemberLeft, MemberRoleChanged, Organization, OrganizationArea,
     OrganizationDeleted, OrganizationRole,
 };
 use sofie_testing::{TestApp, TestResponse, TestSession, assert_raised, sent_mails};
@@ -35,6 +35,15 @@ impl Area for Workspace {
 
 impl OrganizationArea for Workspace {
     const HOME: &'static str = "/org/members";
+}
+
+/// Another module's action kept for the organization's admins.
+async fn change_settings(acting: Acting) -> Result<()> {
+    acting.managing()
+}
+
+fn settings(routes: &mut Routes<Workspace>) {
+    routes.post("/settings", change_settings);
 }
 
 /// sofie-testing's fake mailer links to it.
@@ -79,7 +88,8 @@ async fn started_with(plans: &'static Plans) -> TestApp {
                 .area::<Workspace>(
                     "sofie_tenancy",
                     sofie_tenancy::organization_routes::<Workspace, Member>,
-                ))
+                )
+                .area::<Workspace>("settings", settings))
         },
         |db| sofie_tenancy::worker(sofie::worker::Worker::new(db)),
     )
@@ -899,6 +909,18 @@ async fn a_member_leaves_but_the_last_owner_does_not() {
         [("ada@example.com".to_owned(), "OWNER".to_owned())]
     );
     assert_eq!(assert_raised::<MemberLeft>(&app).len(), 1);
+}
+
+#[tokio::test]
+async fn another_module_keeps_an_action_for_admins_by_the_acting_role() {
+    let app = started().await;
+    let (ada, grace) = with_a_member(&app).await;
+
+    let by_a_member = post(&app, "/org/settings", &grace, &json!({})).await;
+    let by_the_owner = post(&app, "/org/settings", &ada, &json!({})).await;
+
+    assert_eq!(by_a_member.status, 422, "{}", by_a_member.body);
+    by_the_owner.assert_ok();
 }
 
 #[tokio::test]

@@ -14,6 +14,7 @@ use serde::Serialize;
 use sofie::core::Uuid;
 use sofie::db::worker::Worker;
 use sofie::db::{Migrations, Queued, Resolve, Writes};
+use sofie::http::RequestContext;
 use sofie::prelude::*;
 
 pub use delivery::WebhookDelivery;
@@ -48,8 +49,26 @@ impl WebhookEvent {
     }
 }
 
-pub trait WebhookArea: Area {
+pub trait WebhookArea: Area + Sized {
     const WEBHOOK_EVENTS: &'static [WebhookEvent];
+
+    /// Asked before every change and before deliveries, whose bodies are the owner's data, are
+    /// read. Where several people act for one principal, such as an organization, it limits
+    /// that to those who may.
+    fn managing<M: Send>(
+        _context: &mut RequestContext<Self, M>,
+    ) -> impl Future<Output = Result<()>> + Send {
+        std::future::ready(Ok(()))
+    }
+}
+
+struct Managing;
+
+impl<A: WebhookArea, M: Send> Resolve<RequestContext<A, M>> for Managing {
+    async fn resolve(context: &mut RequestContext<A, M>) -> Result<Self> {
+        A::managing(context).await?;
+        Ok(Self)
+    }
 }
 
 #[must_use]

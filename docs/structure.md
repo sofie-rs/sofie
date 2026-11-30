@@ -1524,6 +1524,21 @@ pub async fn announce(event: OrderPlaced, read: Read, webhooks: Webhooks) -> Res
   (the last 100) and `POST /webhooks/deliveries/{webhook_delivery}/resend`;
   sending ones are throttled to 10 a minute. The area's scope keeps each owner
   to its own endpoints and deliveries.
+- **Managing.** Every route but the two lists of events and endpoints first
+  asks `WebhookArea::managing`, which lets every principal by default. Where
+  several people act for one principal, the area narrows it: a sofie-tenancy
+  organization area keeps webhooks for its owners and admins, since a member
+  could otherwise point an endpoint elsewhere or read every delivery's body:
+
+  ```rust
+  impl WebhookArea for Team {
+      const WEBHOOK_EVENTS: &'static [WebhookEvent] = &[ISSUE_OPENED];
+
+      async fn managing<M: Send>(context: &mut RequestContext<Self, M>) -> Result<()> {
+          Acting::resolve(context).await?.managing()
+      }
+  }
+  ```
 - **Sending.** `Webhooks::send` queues a fan-out job with the handler's
   commit, so an event goes out only for what was written. The body is
   `{"type", "timestamp", "data"}`, at most 256 KiB. The job makes one

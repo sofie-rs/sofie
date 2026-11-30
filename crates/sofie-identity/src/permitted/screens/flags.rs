@@ -1,5 +1,5 @@
 use sofie::db::Uuid;
-use sofie::flags::{Flags, Rule};
+use sofie::flags::{Flags, ListedFlag, Rule};
 use sofie::http::{Area, FlagRules, NeedsPermission, Permission, Routes, Shipped};
 use sofie::prelude::*;
 use sofie::serde_json::{Value, json};
@@ -34,15 +34,12 @@ pub(super) fn routes<A: Area>(routes: &mut Routes<A>) {
 }
 
 async fn list(flags: FlagRules) -> Result<Value> {
-    let rows = flags
-        .rules()
-        .into_iter()
-        .map(|(name, rule)| row(&name, &rule))
-        .collect();
+    let rows = flags.listed().iter().map(row).collect();
     Ok(Value::Array(rows))
 }
 
-fn row(name: &str, rule: &Rule) -> Value {
+fn row(flag: &ListedFlag) -> Value {
+    let rule = &flag.rule;
     let principals: Vec<String> = rule.principals.iter().map(ToString::to_string).collect();
     let variants: Vec<String> = rule
         .variants
@@ -50,8 +47,9 @@ fn row(name: &str, rule: &Rule) -> Value {
         .map(|(variant, weight)| format!("{variant}:{weight}"))
         .collect();
     json!({
-        "name": name,
+        "name": flag.name,
         "on": rule.on,
+        "by_default": flag.by_default,
         "environments": rule.environments.join(", "),
         "areas": rule.areas.join(", "),
         "principals": principals.join(", "),

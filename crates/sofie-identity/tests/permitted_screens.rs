@@ -4,7 +4,7 @@ use sofie::db::Db;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use sofie::flags::{Feature, Flags, SettingValue, Subject};
+use sofie::flags::{Feature, Flags, Rule, SettingValue, Subject};
 use sofie::http::{Gates, Method, RoutePath};
 use sofie::prelude::*;
 use sofie_identity::{Memberships, create_role, permitted_routes};
@@ -14,6 +14,7 @@ use support::Console;
 mod support;
 
 const BETA: Feature = Feature::new("shop.beta");
+const EXPORTS: Feature = Feature::new("shop.exports").default(Rule::everyone);
 
 const SHOP: sofie::Module = sofie::Module {
     tier: sofie::Tier::Core,
@@ -32,6 +33,7 @@ async fn started() -> TestApp {
             screens.add_builtin(sofie_identity::module(&[]).screens)?;
             let flags = Flags::start(&db, "test").await?;
             sofie::declare_settings(&flags, &[SHOP])?;
+            flags.declare_features(&[EXPORTS])?;
             Ok(App::new(db)
                 .screens(screens)
                 .membership(Memberships)
@@ -290,6 +292,21 @@ async fn a_console_principal_switches_a_flag_on_its_screen() {
         .json(&json!({ "flag": "beta", "on": true }))
         .await;
     assert_eq!(refused.status, 422, "{}", refused.body);
+}
+
+#[tokio::test]
+async fn a_flag_on_by_its_declared_default_is_listed_on_its_screen() {
+    let app = started().await;
+    let session = console(&app, "ada@example.com", &["sofie_identity.*.*.*"]).await;
+
+    let page = app.get("/console/flags").session(&session).await;
+
+    assert!(
+        page.body
+            .contains("<td>shop.exports</td><td>true</td><td>true</td>"),
+        "{}",
+        page.body
+    );
 }
 
 #[tokio::test]

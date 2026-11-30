@@ -1,5 +1,5 @@
 use sofie_core::{Error, Result};
-use sofie_flags::{Feature, Features, Flags, Rule, Subject};
+use sofie_flags::{Feature, Features, Flags, ListedFlag, Subject};
 
 use super::Gates;
 use crate::answer::Response;
@@ -158,8 +158,8 @@ pub struct FlagRules(Flags);
 
 impl FlagRules {
     #[must_use]
-    pub fn rules(&self) -> Vec<(String, Rule)> {
-        self.0.rules()
+    pub fn listed(&self) -> Vec<ListedFlag> {
+        self.0.listed()
     }
 }
 

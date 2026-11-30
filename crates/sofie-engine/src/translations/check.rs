@@ -89,7 +89,7 @@ impl Translations {
         }
         let mut gaps = Vec::new();
         for (key, requirement) in required {
-            gaps_of(self, key, requirement, &mut gaps);
+            gaps_of(self, uses, key, requirement, &mut gaps);
         }
         gaps.extend(self.one_form_gaps());
         gaps.sort_by(|left, right| left.key.cmp(&right.key));
@@ -129,7 +129,13 @@ impl Translations {
     }
 }
 
-fn gaps_of(translations: &Translations, key: &str, requirement: Required, gaps: &mut Vec<Gap>) {
+fn gaps_of(
+    translations: &Translations,
+    uses: &[KeyUse],
+    key: &str,
+    requirement: Required,
+    gaps: &mut Vec<Gap>,
+) {
     let defined: Vec<_> = (0..translations.languages.len())
         .map(|index| translations.entries.get(key, index))
         .collect();
@@ -141,7 +147,7 @@ fn gaps_of(translations: &Translations, key: &str, requirement: Required, gaps: 
     for (index, definition) in defined.iter().enumerate() {
         let kind = match (definition, &expected) {
             (None, _) if index == 0 && requirement == Required::BesidesSource => continue,
-            (None, _) if has_other_label_form(translations, key, index) => continue,
+            (None, _) if has_other_label_form(translations, uses, key, index) => continue,
             (None, _) => GapKind::Missing,
             (Some(definition), Some(expected)) => {
                 let found = definition.message.arguments();
@@ -243,15 +249,32 @@ fn labelled_field(key: &str) -> Option<(Option<&str>, &str)> {
     (!field.contains('.')).then_some((Some(module), field))
 }
 
-/// A module's label falls back to the app-wide one, so either form gives a language the text.
-fn has_other_label_form(translations: &Translations, key: &str, index: usize) -> bool {
+/// A module's label falls back to the app-wide one, so the app-wide one may go without a
+/// language only where every module showing the field has its own text there.
+fn has_other_label_form(
+    translations: &Translations,
+    uses: &[KeyUse],
+    key: &str,
+    index: usize,
+) -> bool {
     let is_defined = |other: &str| translations.entries.get(other, index).is_some();
-    match labelled_field(key) {
-        None => false,
-        Some((Some(_), field)) => is_defined(&label_key(field)),
-        Some((None, field)) => translations.entries.keys().any(|other| {
-            matches!(labelled_field(other), Some((Some(_), other_field)) if other_field == field)
-                && is_defined(other)
-        }),
+    let Some((module, field)) = labelled_field(key) else {
+        return false;
+    };
+    if module.is_some() {
+        return is_defined(&label_key(field));
     }
+    let mut label_uses = uses
+        .iter()
+        .filter(|key_use| key_use.kind == KeyKind::Label)
+        .map(|key_use| key_use.key.as_str());
+    label_uses.all(|used| used != key && (!is_module_label_of(used, field) || is_defined(used)))
+        && translations
+            .entries
+            .keys()
+            .any(|other| is_module_label_of(other, field) && is_defined(other))
+}
+
+fn is_module_label_of(key: &str, field: &str) -> bool {
+    matches!(labelled_field(key), Some((Some(_), labelled)) if labelled == field)
 }

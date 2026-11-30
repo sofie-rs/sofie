@@ -655,25 +655,34 @@ fn a_screen_reads_its_module_s_label_before_the_app_wide_one() {
     assert!(html.contains(">Warengruppe</label>"), "{html}");
 }
 
-#[test]
-fn either_label_key_gives_a_language_its_text() {
-    let translations = module_labels();
-    let uses: Vec<KeyUse> = ["shop/web/products", "blog/web/posts", "news/web/posts"]
-        .into_iter()
+fn category_gaps(screens: &[&str]) -> Vec<String> {
+    let uses: Vec<KeyUse> = screens
+        .iter()
         .flat_map(|screen| translation_keys(&common::loaded(screen, CATEGORY_TABLE)))
         .collect();
-    let gaps: Vec<String> = translations
+    module_labels()
         .gaps(&uses)
         .iter()
         .filter(|gap| gap.key.ends_with("category"))
         .map(Gap::to_string)
-        .collect();
+        .collect()
+}
 
+#[test]
+fn either_label_key_gives_a_language_its_text() {
     assert_eq!(
-        gaps,
+        category_gaps(&["shop/web/products"]),
         [
             "`billing.label.category` has no `de` translation",
             "`blog.label.category` has no `de` translation",
+        ]
+    );
+    assert_eq!(
+        category_gaps(&["shop/web/products", "blog/web/posts", "news/web/posts"]),
+        [
+            "`billing.label.category` has no `de` translation",
+            "`blog.label.category` has no `de` translation",
+            "`label.category` has no `de` translation",
             "`news.label.category` has no `de` translation",
         ]
     );

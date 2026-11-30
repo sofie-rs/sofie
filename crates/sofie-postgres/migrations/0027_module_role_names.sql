@@ -44,18 +44,48 @@ $$;
 -- A role made before is named as its schema and owns it. This database's
 -- objects and grants move to the new role; the old one is dropped once no
 -- other database still holds anything of it and this login may drop it. Only
--- a module's schema counts: a login's own schema is named and owned alike.
+-- a role sofie made counts: it may write sofie.messages and holds nothing here
+-- beyond its module's schema and grants on sofie's tables. A login's own
+-- schema, or a group role an administrator made of the same name, is left.
 DO $$
 DECLARE
     legacy record;
 BEGIN
     FOR legacy IN
-        SELECT nspname::text AS name FROM pg_namespace
-        JOIN pg_roles ON pg_roles.oid = nspowner
-        WHERE rolname = nspname::text AND NOT rolcanlogin
-            AND nspname::text IN (
+        SELECT module.nspname::text AS name FROM pg_namespace AS module
+        JOIN pg_roles AS owner ON owner.oid = module.nspowner
+        WHERE owner.rolname = module.nspname::text AND NOT owner.rolcanlogin
+            AND module.nspname::text IN (
                 SELECT recorded.module FROM sofie.migrations AS recorded
                 WHERE recorded.module <> 'sofie'
+            )
+            AND EXISTS (
+                SELECT FROM pg_class AS messages, aclexplode(messages.relacl) AS granted
+                WHERE messages.oid = 'sofie.messages'::regclass
+                    AND granted.grantee = owner.oid AND granted.privilege_type = 'INSERT'
+            )
+            AND NOT EXISTS (
+                SELECT FROM pg_shdepend AS held,
+                    pg_identify_object(held.classid, held.objid, held.objsubid) AS identified
+                WHERE held.refclassid = 'pg_authid'::regclass AND held.refobjid = owner.oid
+                    AND held.dbid IN (
+                        0, (SELECT oid FROM pg_database WHERE datname = current_database())
+                    )
+                    AND NOT (
+                        held.dbid <> 0 AND (
+                            held.classid = 'pg_namespace'::regclass AND held.objid = module.oid
+                            OR identified.schema = module.nspname::text
+                            OR held.classid = 'pg_default_acl'::regclass AND held.objid IN (
+                                SELECT oid FROM pg_default_acl
+                                WHERE defaclnamespace = module.oid
+                            )
+                            OR held.deptype = 'a' AND (
+                                held.classid = 'pg_namespace'::regclass
+                                    AND held.objid = 'sofie'::regnamespace
+                                OR identified.schema = 'sofie'
+                            )
+                        )
+                    )
             )
     LOOP
         PERFORM sofie.module_role(legacy.name);

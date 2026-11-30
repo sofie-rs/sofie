@@ -48,10 +48,16 @@ pub(crate) const MIGRATIONS: Migrations = Migrations::new(
         ]
     ),
 )
-.superseded(&[Superseded {
-    name: "0027_module_role_names.sql",
-    checksum: "62cb916c97c9c9dd",
-}]);
+.superseded(&[
+    Superseded {
+        name: "0027_module_role_names.sql",
+        checksum: "62cb916c97c9c9dd",
+    },
+    Superseded {
+        name: "0027_module_role_names.sql",
+        checksum: "d829d6cc02deaa87",
+    },
+]);
 
 pub(crate) const LISTEN: &str = "LISTEN sofie_messages";
 

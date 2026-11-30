@@ -180,21 +180,23 @@ async fn a_file_fixed_after_release_is_taken_as_applied_where_its_released_text_
 }
 
 #[tokio::test]
-async fn a_database_that_ran_the_released_role_names_migration_still_migrates() {
-    let database = TestDatabase::create().await;
-    let db = Db::new(Postgres::connect(database.url()).unwrap());
-    db.schema().migrate(&[]).await.unwrap();
-    let postgres = Postgres::connect(database.url()).unwrap();
-    sofie_db::query_values(
-        &postgres,
-        "UPDATE sofie.migrations SET checksum = '62cb916c97c9c9dd' \
-         WHERE module = 'sofie' AND name = '0027_module_role_names.sql'",
-        &[],
-    )
-    .await
-    .unwrap();
+async fn a_database_that_ran_an_earlier_role_names_migration_still_migrates() {
+    for earlier in ["62cb916c97c9c9dd", "d829d6cc02deaa87"] {
+        let database = TestDatabase::create().await;
+        let db = Db::new(Postgres::connect(database.url()).unwrap());
+        db.schema().migrate(&[]).await.unwrap();
+        let postgres = Postgres::connect(database.url()).unwrap();
+        sofie_db::query_values(
+            &postgres,
+            "UPDATE sofie.migrations SET checksum = $1 \
+             WHERE module = 'sofie' AND name = '0027_module_role_names.sql'",
+            &[SqlValue::Text(earlier.to_owned())],
+        )
+        .await
+        .unwrap();
 
-    db.schema().migrate(&[]).await.unwrap();
+        db.schema().migrate(&[]).await.unwrap();
+    }
 }
 
 #[tokio::test]

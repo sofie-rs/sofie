@@ -425,6 +425,10 @@ const LEGACY: &str = "
     CREATE SCHEMA roles_delta AUTHORIZATION roles_delta;
     CREATE TABLE roles_delta.items (id uuid PRIMARY KEY, version int8 NOT NULL);
     ALTER TABLE roles_delta.items OWNER TO roles_delta;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA roles_delta GRANT ALL ON TABLES TO roles_delta;
+    GRANT USAGE ON SCHEMA sofie TO roles_delta;
+    GRANT INSERT ON sofie.messages TO roles_delta;
+    GRANT SELECT, INSERT ON sofie.history TO roles_delta;
     INSERT INTO sofie.migrations (module, name, checksum)
         VALUES ('roles_delta', '0000_module_role.sql', 'legacy');
 ";
@@ -504,6 +508,54 @@ async fn a_login_s_own_schema_and_a_schema_of_no_module_keep_their_roles() {
     }
 }
 
+/// Group roles an administrator made, each named and owning its schema as a module's
+/// role would: one never granted what a commit writes, one owning a table elsewhere.
+const GROUP_ROLES: &str = "
+    DO $$ BEGIN CREATE ROLE roles_zeta NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+    DO $$ BEGIN CREATE ROLE roles_eta NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+    GRANT roles_zeta, roles_eta TO CURRENT_USER;
+    CREATE SCHEMA roles_zeta AUTHORIZATION roles_zeta;
+    CREATE SCHEMA roles_eta AUTHORIZATION roles_eta;
+    CREATE TABLE public.roles_zeta_reports (id int);
+    GRANT SELECT ON public.roles_zeta_reports TO roles_zeta;
+    CREATE TABLE public.roles_eta_reports (id int);
+    ALTER TABLE public.roles_eta_reports OWNER TO roles_eta;
+    GRANT INSERT ON sofie.messages TO roles_eta;
+    INSERT INTO sofie.migrations (module, name, checksum)
+        VALUES ('roles_zeta', '0000_module_role.sql', 'legacy'),
+               ('roles_eta', '0000_module_role.sql', 'legacy');
+";
+
+#[tokio::test]
+async fn a_group_role_an_administrator_made_keeps_what_it_holds() {
+    let database = TestDatabase::create().await;
+    let client = migrated_client(&database).await;
+    client.batch_execute(GROUP_ROLES).await.unwrap();
+
+    client.batch_execute(&moving_roles()).await.unwrap();
+
+    for role in ["roles_zeta", "roles_eta"] {
+        assert_eq!(
+            schema_owner(&database, role).await,
+            SqlValue::Text(role.to_owned())
+        );
+    }
+    let kept = client
+        .query_one(
+            "SELECT has_table_privilege('roles_zeta', 'public.roles_zeta_reports', 'SELECT'),
+                    pg_get_userbyid(relowner)::text = 'roles_eta'
+             FROM pg_class WHERE oid = 'public.roles_eta_reports'::regclass",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert!(kept.get::<_, bool>(0), "the grant elsewhere is kept");
+    assert!(
+        kept.get::<_, bool>(1),
+        "the table elsewhere keeps its owner"
+    );
+}
+
 /// A login that may create roles but holds no admin option on a role another app made.
 const SHARED_LEGACY: &str = "
     DO $$ BEGIN CREATE ROLE roles_migrator NOLOGIN CREATEROLE; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
@@ -511,6 +563,7 @@ const SHARED_LEGACY: &str = "
     GRANT roles_epsilon TO roles_migrator;
     DO $$ BEGIN EXECUTE format('GRANT CREATE ON DATABASE %I TO PUBLIC', current_database()); END $$;
     CREATE SCHEMA roles_epsilon AUTHORIZATION roles_epsilon;
+    GRANT INSERT ON sofie.messages TO roles_epsilon;
     INSERT INTO sofie.migrations (module, name, checksum)
         VALUES ('roles_epsilon', '0000_module_role.sql', 'legacy');
     ALTER SCHEMA sofie OWNER TO roles_migrator;

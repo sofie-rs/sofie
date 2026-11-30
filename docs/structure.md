@@ -1586,8 +1586,9 @@ async fn count_visit(redis: Redis) -> Result<()> {
 
 - **The client** is the framework's own RESP2/RESP3 one, no `redis` crate: a
   pool of 16 connections, `AUTH` and `SELECT` on each, 3 s to connect and 2 s
-  per call, an idle connection Redis closed replaced once, backoff after a
-  failed connect. `call` pipelines commands on one connection, `transaction`
+  per call, an idle connection Redis closed replaced before anything is sent
+  (commands once sent are never resent, as they may have run), backoff after
+  a failed connect. `call` pipelines commands on one connection, `transaction`
   wraps them in `MULTI`/`EXEC`; an error reply fails the call naming the
   command, never its arguments, and no error repeats the URL's password.
 - **Pub/sub.** `publish` and `subscribe` (a connection of its own, pinged

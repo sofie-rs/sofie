@@ -115,6 +115,18 @@ async fn a_connection_redis_closed_is_replaced_by_a_new_one() {
 }
 
 #[tokio::test]
+async fn commands_sent_on_a_connection_that_then_fails_are_not_sent_again() {
+    let fake = FakeRedis::start(None, None).await;
+    let client = client(&fake).await;
+
+    fake.lose_next_reply();
+    let lost = client.publish("anyone", "x").await;
+
+    assert!(matches!(lost, Err(Error::Unavailable(_))), "{lost:?}");
+    assert_eq!(fake.connections(), 1);
+}
+
+#[tokio::test]
 async fn an_unreachable_redis_is_dialled_again_only_after_a_backoff() {
     let fake = FakeRedis::start(None, None).await;
     let client = client(&fake).await;

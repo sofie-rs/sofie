@@ -2,7 +2,7 @@
 //! client's own parser so the two cannot share a mistake.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -33,6 +33,8 @@ struct Shared {
     connections: AtomicUsize,
     /// Commands answered before every later one is refused, as when Redis goes away mid-drop.
     answering: AtomicUsize,
+    /// The next command runs but its connection closes before the reply, as when a reply is lost.
+    losing_reply: AtomicBool,
     closing: broadcast::Sender<()>,
 }
 
@@ -51,6 +53,7 @@ impl FakeRedis {
             data: Mutex::default(),
             connections: AtomicUsize::new(0),
             answering: AtomicUsize::new(usize::MAX),
+            losing_reply: AtomicBool::new(false),
             closing: broadcast::channel(1).0,
         });
         let serving = Arc::clone(&shared);
@@ -120,6 +123,10 @@ impl FakeRedis {
         self.refuse_after(usize::MAX);
     }
 
+    pub fn lose_next_reply(&self) {
+        self.shared.losing_reply.store(true, Ordering::SeqCst);
+    }
+
     pub fn close_connections(&self) {
         let _ = self.shared.closing.send(());
     }
@@ -157,6 +164,9 @@ async fn serve(mut stream: impl AsyncRead + AsyncWrite + Unpin, shared: Arc<Shar
             } else {
                 session.answer(&shared, &command)
             };
+            if shared.losing_reply.swap(false, Ordering::SeqCst) {
+                return;
+            }
             if stream.write_all(&reply).await.is_err() {
                 return;
             }

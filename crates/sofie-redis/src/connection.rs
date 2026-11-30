@@ -1,4 +1,7 @@
+use std::future::poll_fn;
+use std::pin::pin;
 use std::sync::{Arc, OnceLock};
+use std::task::Poll;
 
 use bytes::BytesMut;
 use rustls::pki_types::ServerName;
@@ -131,6 +134,14 @@ impl Connection {
             .await
             .map_err(|error| lost(&error))?;
         self.stream.flush().await.map_err(|error| lost(&error))
+    }
+
+    /// Polled once, so it never waits: an idle connection has nothing to read unless Redis
+    /// closed it or wrote what no command asked for.
+    pub(crate) async fn closed_while_idle(&mut self) -> bool {
+        let mut reading = pin!(self.stream.read_buf(&mut self.buffer));
+        let polled = poll_fn(|context| Poll::Ready(reading.as_mut().poll(context))).await;
+        !matches!(polled, Poll::Pending)
     }
 
     /// Cancel safe: what was read stays buffered for the next call.

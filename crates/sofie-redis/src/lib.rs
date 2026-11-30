@@ -105,8 +105,9 @@ impl Redis {
         self.call(&[delete]).await.map(drop)
     }
 
-    /// Pipelined on one connection; an idle connection that fails is replaced once, as Redis
-    /// may have closed it meanwhile. An error reply fails the call.
+    /// Pipelined on one connection. An idle connection Redis closed meanwhile is replaced before
+    /// anything is sent; commands once sent are never sent again, as they may have run. An error
+    /// reply fails the call.
     pub async fn call(&self, commands: &[Command]) -> Result<Vec<Reply>> {
         let client = &self.client;
         let _permit = timeout(COMMAND_TIMEOUT, client.permits.acquire())
@@ -118,13 +119,7 @@ impl Redis {
                 ))
             })?
             .map_err(|error| Error::internal("waiting for a Redis connection", error))?;
-        let reused = client.idle().pop();
-        if let Some(connection) = reused
-            && let Ok(replies) = client.exchange(connection, commands).await
-        {
-            return checked(commands, replies);
-        }
-        let connection = client.open().await?;
+        let connection = client.connection().await?;
         let replies = client.exchange(connection, commands).await?;
         checked(commands, replies)
     }
@@ -205,6 +200,16 @@ impl Client {
 
     fn reconnect(&self) -> MutexGuard<'_, Reconnect> {
         unpoisoned::lock(&self.reconnect)
+    }
+
+    async fn connection(&self) -> Result<Connection> {
+        let reused = self.idle().pop();
+        if let Some(mut connection) = reused
+            && !connection.closed_while_idle().await
+        {
+            return Ok(connection);
+        }
+        self.open().await
     }
 
     async fn exchange(

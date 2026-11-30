@@ -63,13 +63,9 @@ pub(super) fn new_account_screen(
     let area = defined_area(app, area)?;
     refuse_mounted(app, &screen.mount())?;
     edits.enable_feature(&app.app, "sofie-identity", screen.parts().1)?;
-    mount(
-        edits,
-        app,
-        IDENTITY,
-        &[format!("{}::<{area}>", screen.mount())],
-        &[&area],
-    )
+    mount(edits, app, IDENTITY, &[&area], |[area]| {
+        vec![format!("{}::<{area}>", screen.mount())]
+    })
 }
 
 /// Signing in as a member of `member` for a permitted principal of `permitted`, each area
@@ -88,11 +84,13 @@ pub(super) fn new_impersonation(
         edits,
         app,
         IDENTITY,
-        &[
-            format!("{IMPERSONATION}::routes::<{permitted}, {member}>"),
-            format!("{IMPERSONATION}::stop_routes::<{member}, {permitted}>"),
-        ],
         &[&permitted, &member],
+        |[permitted, member]| {
+            vec![
+                format!("{IMPERSONATION}::routes::<{permitted}, {member}>"),
+                format!("{IMPERSONATION}::stop_routes::<{member}, {permitted}>"),
+            ]
+        },
     )
 }
 
@@ -115,11 +113,13 @@ pub(super) fn new_tenancy(
         edits,
         app,
         TENANCY,
-        &[
-            format!("{TENANCY}::member_routes::<{member}, {organization}>"),
-            format!("{TENANCY}::organization_routes::<{organization}, {member}>"),
-        ],
         &[&organization, &member],
+        |[organization, member]| {
+            vec![
+                format!("{TENANCY}::member_routes::<{member}, {organization}>"),
+                format!("{TENANCY}::organization_routes::<{organization}, {member}>"),
+            ]
+        },
     )
 }
 
@@ -140,31 +140,40 @@ fn refuse_mounted(app: &App, mounted: &str) -> Result<(), GenError> {
     Ok(())
 }
 
-fn mount(
+/// `mounts` writes the routes from each area's name, chosen before any is written.
+fn mount<const AREAS: usize>(
     edits: &mut Edits,
     app: &App,
     module: &str,
-    mounts: &[String],
-    areas: &[&str],
+    areas: &[&str; AREAS],
+    mounts: impl Fn([&str; AREAS]) -> Vec<String>,
 ) -> Result<(), GenError> {
     let library = app_library(app);
     edits.edit_rust(&library, |text| {
-        let (imported, short_mounts) = shortened(text, mounts, areas);
-        short_mounts
-            .iter()
-            .try_fold(imported, |text, mounted| mounted_as(&text, module, mounted))
-            .ok_or_else(|| {
-                let wanted: Vec<String> = mounts
-                    .iter()
-                    .map(|mounted| format!("`.area(\"{module}\", {mounted})`"))
-                    .collect();
-                GenError::Usage(format!(
-                    "{} does not build the app with `wiring::app(…)`; add {} where it does",
-                    library.display(),
-                    wanted.join(" and ")
-                ))
-            })
+        library_mounting(text, module, areas, &mounts).ok_or_else(|| {
+            let wanted: Vec<String> = mounts(*areas)
+                .iter()
+                .map(|mounted| format!("`.area(\"{module}\", {mounted})`"))
+                .collect();
+            GenError::Usage(format!(
+                "{} does not build the app with `wiring::app(…)`; add {} where it does",
+                library.display(),
+                wanted.join(" and ")
+            ))
+        })
     })
+}
+
+fn library_mounting<const AREAS: usize>(
+    text: &str,
+    module: &str,
+    areas: &[&str; AREAS],
+    mounts: &impl Fn([&str; AREAS]) -> Vec<String>,
+) -> Option<String> {
+    let (imported, names) = imported_names(text, areas);
+    mounts(names.each_ref().map(String::as_str))
+        .iter()
+        .try_fold(imported, |text, mounted| mounted_as(&text, module, mounted))
 }
 
 fn defined_area(app: &App, name: &str) -> Result<String, GenError> {
@@ -187,25 +196,20 @@ fn importable<'path>(text: &str, type_path: &'path str) -> Option<(String, &'pat
     Some((with_import, name))
 }
 
-/// Each area named by its type alone where it can be imported.
-fn shortened(text: &str, mounts: &[String], areas: &[&str]) -> (String, Vec<String>) {
-    areas.iter().fold(
-        (text.to_owned(), mounts.to_vec()),
-        |(text, mounts), area| match importable(&text, area) {
-            None => (text, mounts),
-            Some((imported, name)) => {
-                let mounts = mounts
-                    .iter()
-                    .map(|mounted| {
-                        mounted
-                            .replace(&format!("{area}>"), &format!("{name}>"))
-                            .replace(&format!("{area},"), &format!("{name},"))
-                    })
-                    .collect();
-                (imported, mounts)
-            }
-        },
-    )
+/// Each area named by its type alone where it can be imported, by its full path otherwise.
+fn imported_names<const AREAS: usize>(
+    text: &str,
+    areas: &[&str; AREAS],
+) -> (String, [String; AREAS]) {
+    let mut imported = text.to_owned();
+    let names = areas.map(|area| match importable(&imported, area) {
+        Some((with_import, name)) => {
+            imported = with_import;
+            name.to_owned()
+        }
+        None => area.to_owned(),
+    });
+    (imported, names)
 }
 
 fn names(text: &str, name: &str) -> bool {
@@ -296,11 +300,9 @@ mod tests {
     #[test]
     fn mounts_name_areas_by_an_imported_type() {
         let library = "use contract::area::Staff;\n\nfn app() {}\n";
-        let mounts = ["routes::<contract::area::Member, contract::area::Staff>".to_owned()];
 
-        let (text, mounts) = super::shortened(
+        let (text, names) = super::imported_names(
             library,
-            &mounts,
             &["contract::area::Member", "contract::area::Staff"],
         );
 
@@ -308,18 +310,35 @@ mod tests {
             text,
             "use contract::area::{Member, Staff};\n\nfn app() {}\n"
         );
-        assert_eq!(mounts, ["routes::<Member, Staff>"]);
+        assert_eq!(names, ["Member", "Staff"]);
     }
 
     #[test]
     fn mounts_keep_the_full_path_of_a_name_taken_by_another_type() {
         let library = "use other::Member;\n\nfn app() {}\n";
-        let mounts = ["routes::<contract::area::Member>".to_owned()];
 
-        let (text, mounts) = super::shortened(library, &mounts, &["contract::area::Member"]);
+        let (text, names) = super::imported_names(library, &["contract::area::Member"]);
 
         assert_eq!(text, library);
-        assert_eq!(mounts, ["routes::<contract::area::Member>"]);
+        assert_eq!(names, ["contract::area::Member"]);
+    }
+
+    #[test]
+    fn an_area_path_ending_another_keeps_its_own_name() {
+        let library = "pub async fn app(db: Db) -> Result<App> {\n    wiring::app(db)\n}\n";
+
+        let mounted = super::library_mounting(
+            library,
+            "sofie_tenancy",
+            &["a_contract::area::Staff", "b_a_contract::area::Staff"],
+            &|[first, second]| vec![format!("routes::<{first}, {second}>")],
+        )
+        .unwrap();
+
+        assert!(
+            mounted.contains("routes::<Staff, b_a_contract::area::Staff>"),
+            "{mounted}"
+        );
     }
 
     #[test]

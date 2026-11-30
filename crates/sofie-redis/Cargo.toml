@@ -10,7 +10,7 @@ homepage.workspace = true
 
 [features]
 # `fake::FakeRedis`: a Redis speaking RESP2 on a local socket, for other crates' tests.
-testing = []
+testing = ["tokio/macros"]
 
 [dependencies]
 bytes.workspace = true

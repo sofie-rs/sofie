@@ -2841,7 +2841,13 @@ password and sessions but removes the passkeys, provider connections and second 
 before it), and answers an unconfirmed one's right password as a
 wrong one, so signing in with the password one just signed up with tells
 nothing; without it, an unconfirmed account signs in, and that tells a new
-address from a taken one. The screens
+address from a taken one. Only signing in checks the address, so an app that
+turns the rule on for an area people already use (upgrading to
+`email-verification`, or dropping `VERIFIED_EMAIL = false`) registers
+`Tasks::new().task("sofie_identity.end_unconfirmed",
+sofie_identity::end_unconfirmed_task::<Member>)` and runs it once: it ends the
+recorded sessions and revokes the tokens its unconfirmed accounts hold there
+(with `sessions` off, their cookies last until they expire). The screens
 (`forgot_password`, `reset_password`, `ask_verification`, `verify_email`,
 `link_sent`) and mails (`sofie_identity/password_reset`,
 `sofie_identity/email_verification`, `sofie_identity/sign_up_repeated`) are

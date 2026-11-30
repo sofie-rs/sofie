@@ -119,6 +119,23 @@ pub(crate) async fn exported(read: &Read, account: AccountId) -> Result<sofie::s
     ))
 }
 
+#[cfg(all(feature = "email-verification", feature = "sessions"))]
+pub(crate) async fn revoking_unconfirmed(read: &Read, area: &str) -> Result<Vec<AccessToken>> {
+    let mut tokens = AccessToken::query()
+        .where_(AccessToken::AREA.eq(area.to_owned()))
+        .where_(in_select(
+            AccessToken::ACCOUNT,
+            crate::Account::ID,
+            crate::unconfirmed::unconfirmed(),
+        ))
+        .all(read)
+        .await?;
+    for token in &mut tokens {
+        token.delete();
+    }
+    Ok(tokens)
+}
+
 pub(crate) async fn revoking(read: &Read, account: AccountId) -> Result<Vec<AccessToken>> {
     let mut tokens = list(read, account).await?;
     for token in &mut tokens {

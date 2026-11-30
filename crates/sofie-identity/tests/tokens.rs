@@ -7,11 +7,26 @@ use sofie::db::Db;
 use sofie::http::{Gates, Permission, RoutePermission};
 use sofie::prelude::*;
 use sofie_identity::tokens::{self, AccessToken};
-use sofie_identity::{AccountId, Memberships};
+use sofie_identity::{AccountId, MemberArea, Memberships, Permitted};
 use sofie_testing::{TestApp, TestResponse};
 use support::Console;
 
 mod support;
+
+/// The console once its app needs a confirmed address there.
+struct ConfirmingConsole;
+
+impl Area for ConfirmingConsole {
+    const NAME: &'static str = Console::NAME;
+    const PREFIX: &'static str = Console::PREFIX;
+    const SIGN_IN: &'static str = Console::SIGN_IN;
+    const TOKENS: bool = true;
+    type Principal = Permitted;
+}
+
+impl MemberArea for ConfirmingConsole {
+    const HOME: &'static str = Console::HOME;
+}
 
 const READ_TOKENS: &str = "sofie_identity.access_token.*.read";
 const CANCEL_ORDERS: &str = "shop.order.*.cancel";
@@ -186,4 +201,41 @@ async fn a_removed_members_token_stops_working_at_once() {
         .await;
 
     assert_refused_as_bearer(&get(&app, &live).await);
+}
+
+#[tokio::test]
+async fn a_task_ends_what_an_unconfirmed_account_held_before_its_area_needed_confirming() {
+    let app = started().await;
+    let (unconfirmed, session) = support::joined::<Console>(&app, "ada@example.com").await;
+    let (confirmed, kept_session) = support::joined::<Console>(&app, "grace@example.com").await;
+    let mut tokens = Vec::new();
+    for (account, role) in [(unconfirmed, "operator"), (confirmed, "auditor")] {
+        support::grant_role(&app, account, role, &["*.*.*.*"]).await;
+        tokens.push(issued(&app, account, &[READ_TOKENS], in_a_day(&app)).await);
+    }
+    app.query(
+        "UPDATE sofie_identity.account SET verified_at = NULL WHERE id = $1",
+        &[SqlValue::Uuid(unconfirmed.uuid())],
+    )
+    .await;
+    let with_session = |session| app.get("/console/tokens").session(session).accept_json();
+    with_session(&session).await.assert_status(200);
+
+    sofie::Tasks::new()
+        .task(
+            "sofie_identity.end_unconfirmed",
+            sofie_identity::end_unconfirmed_task::<ConfirmingConsole>,
+        )
+        .run(
+            app.db(),
+            "sofie_identity.end_unconfirmed",
+            serde_json::Map::new(),
+        )
+        .await
+        .unwrap();
+
+    with_session(&session).await.assert_status(401);
+    assert_refused_as_bearer(&get(&app, &tokens[0]).await);
+    with_session(&kept_session).await.assert_status(200);
+    get(&app, &tokens[1]).await.assert_status(200);
 }

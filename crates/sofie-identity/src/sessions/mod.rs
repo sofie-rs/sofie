@@ -336,6 +336,18 @@ pub async fn ending_in(read: &Read, account: AccountId, area: &str, now: Instant
     Ok(ended)
 }
 
+#[cfg(feature = "email-verification")]
+pub(crate) async fn ending_unconfirmed(read: &Read, area: &str, now: Instant) -> Result<Ended> {
+    let which = AccountSession::query()
+        .where_(AccountSession::AREA.eq(area.to_owned()))
+        .where_(sofie::db::in_select(
+            AccountSession::ACCOUNT,
+            crate::Account::ID,
+            crate::unconfirmed::unconfirmed(),
+        ));
+    ending(read, which, now).await
+}
+
 /// The accounts' live sessions in `area` signed in as `principal`, ended: for accounts no
 /// longer acting for that principal, such as the members of an organization deleted. One
 /// recorded without its principal ends too, as it may be that one.

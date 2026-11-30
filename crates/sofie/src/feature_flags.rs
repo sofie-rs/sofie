@@ -119,6 +119,9 @@ pub(crate) async fn print_settled(db: &Db) -> Result<()> {
         let state = if flag.on { "on" } else { "off" };
         println!("{} {state} {days}", flag.name);
     }
+    for name in flags.malformed() {
+        eprintln!("{name}: the stored rule is malformed and held as off; set it again");
+    }
     Ok(())
 }
 

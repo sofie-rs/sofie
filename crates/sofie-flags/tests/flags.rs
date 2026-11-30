@@ -148,6 +148,13 @@ async fn a_malformed_stored_flag_is_off_over_its_default_and_the_others_still_lo
             ("order.split_payments".to_owned(), Rule::everyone())
         ]
     );
+    let settled: Vec<String> = restarted
+        .settled()
+        .into_iter()
+        .map(|flag| flag.name)
+        .collect();
+    assert_eq!(settled, ["order.split_payments"]);
+    assert_eq!(restarted.malformed(), ["order.broken"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

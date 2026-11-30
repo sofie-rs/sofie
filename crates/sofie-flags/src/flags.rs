@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock, Weak};
 use std::time::Duration;
@@ -32,6 +32,7 @@ struct Shared {
 pub(crate) struct Snapshot {
     pub(crate) rules: HashMap<String, Rule>,
     changed: HashMap<String, Timestamp>,
+    malformed: HashSet<String>,
     pub(crate) settings: HashMap<String, SettingValue>,
     declared: Arc<[DeclaredSetting]>,
     pub(crate) version: u64,
@@ -180,7 +181,7 @@ impl Flags {
         let mut settled: Vec<Settled> = held
             .rules
             .iter()
-            .filter(|(_, rule)| rule.is_settled())
+            .filter(|(name, rule)| rule.is_settled() && !held.malformed.contains(*name))
             .filter_map(|(name, rule)| {
                 Some(Settled {
                     name: name.clone(),
@@ -191,6 +192,14 @@ impl Flags {
             .collect();
         settled.sort_by(|left, right| left.name.cmp(&right.name));
         settled
+    }
+
+    /// Stored rules that could not be read; each is held as off.
+    #[must_use]
+    pub fn malformed(&self) -> Vec<String> {
+        let mut malformed: Vec<String> = self.held().malformed.iter().cloned().collect();
+        malformed.sort();
+        malformed
     }
 
     fn held(&self) -> Arc<Snapshot> {
@@ -241,6 +250,7 @@ fn snapshot_of(
     for flag in flags {
         let rule = Rule::from_json(&flag.name, &flag.json).unwrap_or_else(|error| {
             tracing::warn!(flag = %flag.name, error = %error, "a stored flag is malformed; it stays off");
+            snapshot.malformed.insert(flag.name.clone());
             Rule::off()
         });
         snapshot.changed.insert(flag.name.clone(), flag.changed_at);

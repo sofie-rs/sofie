@@ -38,10 +38,15 @@ function query(state, page, sort) {
   if (page > 1) pairs.push(["page", String(page)]);
   if (state.size !== null) pairs.push(["size", String(state.size)]);
   if (sort) pairs.push(["sort", sort]);
-  for (const [name, value] of [...Object.entries(state.query), ...Object.entries(state.filter ?? {})]) {
-    if (typeof value === "string") pairs.push([name, value]);
-  }
+  pairs.push(...asked(state.query), ...asked(state.filter ?? {}));
   return `?${pairs.map(([name, value]) => `${S.encode(name)}=${S.encode(value)}`).join("&")}`;
+}
+
+// A parameter asked more than once comes as a list of its values.
+function asked(parameters) {
+  return Object.entries(parameters).flatMap(([name, value]) =>
+    (Array.isArray(value) ? value : [value]).filter((item) => typeof item === "string").map((item) => [name, item]),
+  );
 }
 
 function link(state, page, sort, view, ...children) {
@@ -119,9 +124,7 @@ function filters(props, state, view) {
     }),
     state.size === null ? null : h("input", { type: "hidden", name: "size", value: String(state.size) }),
     state.sort ? h("input", { type: "hidden", name: "sort", value: state.sort }) : null,
-    Object.entries(state.query)
-      .filter(([, value]) => typeof value === "string")
-      .map(([name, value]) => h("input", { type: "hidden", name, value })),
+    asked(state.query).map(([name, value]) => h("input", { type: "hidden", name, value })),
     h("button", { type: "submit" }, S.message(view, "table.filter", "Filter")),
   );
 }

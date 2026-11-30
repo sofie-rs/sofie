@@ -231,6 +231,24 @@ assert.equal(
   assert.ok(bare.includes(`<p class="sofie-field-error" role="alert">status: is no status</p>${told}<table>`), bare);
   assert.ok(withForm.includes(`${told}<form`) && !withForm.includes("status: is no status"), withForm);
 }
+// A parameter asked more than once comes back as a list, kept item by item in every link and the form.
+{
+  const props = {
+    columns: ["status"],
+    labels: ["Status"],
+    rows: { items: [], page: 2, has_next: true, query: { tags: ["a", "b&c"], q: "x" } },
+    listing: { sort: ["status"], filter: [{ name: "status", label: "Status" }] },
+  };
+  const html = tree.toHtml(listing.listingTable(props, listing.listed(props), false, english));
+  assert.ok(html.includes('href="?sort=status&amp;tags=a&amp;tags=b%26c&amp;q=x"'), html);
+  assert.ok(html.includes('href="?page=3&amp;tags=a&amp;tags=b%26c&amp;q=x"'), html);
+  assert.ok(
+    html.includes(
+      '<input type="hidden" name="tags" value="a"><input type="hidden" name="tags" value="b&amp;c"><input type="hidden" name="q" value="x">',
+    ),
+    html,
+  );
+}
 // Without the zone, an instant's control is a text box asking for the offset the page reads it with.
 assert.equal(
   instantInput("2026-10-11T22:30:00Z", unknownToIntl),

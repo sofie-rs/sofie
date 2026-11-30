@@ -398,7 +398,7 @@ fn include_contracts(
     };
     let prefix = workspace::member_prefix(workspace, root)?;
     let text = read(workspace)?;
-    if !text.contains(&format!("\"{prefix}modules/*\"")) {
+    if !workspace::lists_member(&text, &format!("{prefix}modules/*")) {
         return Ok(());
     }
     let contracts = format!("{prefix}modules/*/contract");

@@ -82,12 +82,12 @@ pub(super) fn joined(
     app_root: &str,
     members: &[String],
 ) -> Result<String, GenError> {
-    if let Some(member) = member_naming(text, app_root) {
-        // Excluding the app root would exclude its crates too, which `members` names only by glob.
+    if let Some((member, directory)) = member_taking(text, app_root) {
+        // Excluding the directory would exclude the app's crates too, which `members` names only by glob.
         return Err(GenError::Usage(format!(
-            "{} lists the member \"{member}\", which takes {app_root} as a crate, but an app's \
-             root holds no Cargo.toml and cargo would refuse the workspace; make the app in a \
-             directory no member names",
+            "{} lists the member \"{member}\", which takes {directory} as a crate, but the app \
+             makes that directory without a Cargo.toml and cargo would refuse the workspace; make \
+             the app in a directory no member names",
             workspace.display()
         )));
     }
@@ -106,14 +106,27 @@ pub(super) fn joined(
     })
 }
 
+/// A member naming a directory the app makes without a manifest, and that directory.
+fn member_taking(manifest: &str, app_root: &str) -> Option<(String, String)> {
+    [
+        app_root.to_owned(),
+        format!("{app_root}/modules"),
+        format!("{app_root}/app/src"),
+    ]
+    .into_iter()
+    .find_map(|directory| Some((member_naming(manifest, &directory)?, directory)))
+}
+
 /// The member, a path or a glob as cargo expands one, that names `directory`.
 fn member_naming(manifest: &str, directory: &str) -> Option<String> {
-    let (open, close) = members_list(manifest)?;
-    manifest[open + 1..close]
-        .split(',')
-        .map(|member| member.trim().trim_matches('"'))
+    members_list(manifest)?
+        .members
+        .into_iter()
         .find(|member| !member.is_empty() && path_matches(member, directory))
-        .map(str::to_owned)
+}
+
+pub(super) fn lists_member(manifest: &str, member: &str) -> bool {
+    members_list(manifest).is_some_and(|list| list.members.iter().any(|listed| listed == member))
 }
 
 fn path_matches(pattern: &str, path: &str) -> bool {
@@ -143,14 +156,54 @@ fn component_matches(pattern: &[u8], name: &[u8]) -> bool {
     }
 }
 
-/// Where the `members` list under `[workspace]` opens and closes.
-fn members_list(manifest: &str) -> Option<(usize, usize)> {
+/// The `members` array under `[workspace]`: where it opens and closes, its paths as cargo reads
+/// them, and where a comma must go before another entry follows the last.
+struct MembersList {
+    open: usize,
+    close: usize,
+    members: Vec<String>,
+    comma_needed_at: Option<usize>,
+}
+
+fn members_list(manifest: &str) -> Option<MembersList> {
     let (_, body_start, body_end) = toml_table(manifest, "[workspace]")?;
     let body = &manifest[body_start..body_end];
     let key = dependency_line_start(body, "members")?;
     let open = body_start + key + body[key..].find('[')?;
-    let close = open + manifest[open..].find(']')?;
-    Some((open, close))
+    let mut members = Vec::new();
+    let mut comma_needed_at = None;
+    let mut at = open + 1;
+    while let Some(&byte) = manifest.as_bytes().get(at) {
+        match byte {
+            b']' => {
+                return Some(MembersList {
+                    open,
+                    close: at,
+                    members,
+                    comma_needed_at,
+                });
+            }
+            b'#' => at += manifest[at..].find('\n')?,
+            b',' => comma_needed_at = None,
+            b'"' | b'\'' => {
+                let end = at + 1 + manifest[at + 1..].find(char::from(byte))?;
+                members.push(normalized(&manifest[at + 1..end]));
+                comma_needed_at = Some(end + 1);
+                at = end;
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    None
+}
+
+fn normalized(member: &str) -> String {
+    let mut member = member;
+    while let Some(rest) = member.strip_prefix("./") {
+        member = rest;
+    }
+    member.trim_end_matches('/').to_owned()
 }
 
 /// Adds each of `members` the list lacks, in its layout: one per line or all on one.
@@ -166,21 +219,20 @@ pub(super) fn with_members(manifest: &str, members: &[String]) -> Option<String>
             &manifest[body_start..]
         ));
     }
-    let (open, close) = members_list(manifest)?;
-    let listed = &manifest[open + 1..close];
+    let list = members_list(manifest)?;
     let missing: Vec<String> = members
         .iter()
+        .filter(|member| !list.members.contains(&normalized(member)))
         .map(|member| quoted(member))
-        .filter(|member| !listed.contains(member.as_str()))
         .collect();
     if missing.is_empty() {
         return Some(manifest.to_owned());
     }
-    let entries = listed.trim_end();
-    let separator = if entries.trim().is_empty() || entries.ends_with(',') {
-        ""
-    } else {
-        ","
+    let listed = &manifest[list.open + 1..list.close];
+    let entries_end = list.open + 1 + listed.trim_end().len();
+    let entries = match list.comma_needed_at {
+        Some(at) => format!("{},{}", &manifest[..at], &manifest[at..entries_end]),
+        None => manifest[..entries_end].to_owned(),
     };
     let inserted = if listed.contains('\n') {
         let indent = listed
@@ -191,16 +243,12 @@ pub(super) fn with_members(manifest: &str, members: &[String]) -> Option<String>
             .iter()
             .map(|member| format!("\n{indent}{member},"))
             .collect();
-        format!("{entries}{separator}{}\n", lines.concat())
+        format!("{}\n", lines.concat())
     } else {
-        let space = if entries.trim().is_empty() { "" } else { " " };
-        format!("{entries}{separator}{space}{}", missing.join(", "))
+        let space = if listed.trim().is_empty() { "" } else { " " };
+        format!("{space}{}", missing.join(", "))
     };
-    Some(format!(
-        "{}{inserted}{}",
-        &manifest[..=open],
-        &manifest[close..]
-    ))
+    Some(format!("{entries}{inserted}{}", &manifest[list.close..]))
 }
 
 fn quoted(member: &str) -> String {
@@ -209,7 +257,7 @@ fn quoted(member: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{member_naming, package_section, with_members};
+    use super::{member_naming, member_taking, package_section, with_members};
 
     fn members(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
@@ -227,6 +275,14 @@ mod tests {
         assert_eq!(
             with_members(per_line, &members(&["demo/app", "crates/*"])).unwrap(),
             "[workspace]\nresolver = \"3\"\nmembers = [\n    \"crates/*\",\n    \"demo/app\",\n]\n\n[workspace.package]\n"
+        );
+        assert_eq!(
+            with_members(
+                "[workspace]\nmembers = [\n    './demo/app' # the demo\n]\n",
+                &members(&["demo/app", "x/app"])
+            )
+            .unwrap(),
+            "[workspace]\nmembers = [\n    './demo/app', # the demo\n    \"x/app\",\n]\n"
         );
         assert_eq!(
             with_members("[workspace]\n", &members(&["demo/app"])).unwrap(),
@@ -258,5 +314,25 @@ mod tests {
         );
         assert_eq!(member_naming(workspace, "crates/demo/app"), None);
         assert_eq!(member_naming(workspace, "demo"), None);
+    }
+
+    #[test]
+    fn a_member_naming_a_directory_the_app_makes_without_a_manifest_is_found() {
+        let workspace = "[workspace]\nmembers = [\n    './examples/*', # the demos [old]\n    \"tools/*/*\",\n]\n";
+        let taking = |workspace, app_root| member_taking(workspace, app_root);
+
+        assert_eq!(
+            taking(workspace, "examples/demo"),
+            Some(("examples/*".to_owned(), "examples/demo".to_owned()))
+        );
+        assert_eq!(
+            taking(workspace, "tools/demo"),
+            Some(("tools/*/*".to_owned(), "tools/demo/modules".to_owned()))
+        );
+        assert_eq!(
+            taking("[workspace]\nmembers = [\"x/*/*/*\"]\n", "x/demo"),
+            Some(("x/*/*/*".to_owned(), "x/demo/app/src".to_owned()))
+        );
+        assert_eq!(taking(workspace, "demo"), None);
     }
 }

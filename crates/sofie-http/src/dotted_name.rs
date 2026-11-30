@@ -41,7 +41,7 @@ pub(crate) fn insert(object: &mut Map<String, Value>, name: &str, value: String)
 }
 
 /// A checkbox's `true` replaces its hidden `false`; any other repeated name is a list.
-fn repeat(posted: &mut Value, value: String) {
+pub(crate) fn repeat(posted: &mut Value, value: String) {
     match posted {
         Value::String(hidden) if hidden == "false" && value == "true" => *hidden = value,
         Value::Array(values) => values.push(Value::String(value)),

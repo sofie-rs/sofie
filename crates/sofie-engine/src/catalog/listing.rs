@@ -126,10 +126,20 @@ impl<'a> Listed<'a> {
         }
         let asked = self.query.into_iter().chain(self.filter);
         for (name, value) in asked.flat_map(each_field) {
-            if let Some(value) = text_of(Some(value)) {
-                pair(out, name, &value);
+            for text in texts_of(value) {
+                pair(out, name, &text);
             }
         }
+    }
+}
+
+/// A repeated query parameter is a list, asked again once per value.
+fn texts_of(value: Shown<'_>) -> Vec<Cow<'_, str>> {
+    match value {
+        Shown::List(_) => items_of(Some(value))
+            .filter_map(|item| text_of(Some(item)))
+            .collect(),
+        single => text_of(Some(single)).into_iter().collect(),
     }
 }
 
@@ -331,8 +341,8 @@ fn render_filters<'a>(
         push_hidden(out, SORT, sort);
     }
     for (name, value) in listed.query.into_iter().flat_map(each_field) {
-        if let Some(value) = text_of(Some(value)) {
-            push_hidden(out, name, &value);
+        for text in texts_of(value) {
+            push_hidden(out, name, &text);
         }
     }
     let text = renderer.language.text("table.filter", "Filter");

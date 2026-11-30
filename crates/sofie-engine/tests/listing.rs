@@ -99,6 +99,32 @@ fn a_page_keeps_its_loader_s_query_parameters_on_every_link_and_in_its_filter_fo
 }
 
 #[test]
+fn a_repeated_query_parameter_keeps_each_value_on_its_links_and_in_its_filter_form() {
+    let template = common::loaded("orders", SCREEN);
+    let page = json!({
+        "items": [],
+        "page": 1,
+        "size": 20,
+        "has_next": true,
+        "query": {"tags": ["a", "b"]},
+    });
+
+    let html = template.render(&page).unwrap();
+
+    assert!(
+        html.contains(
+            "<input type=\"hidden\" name=\"tags\" value=\"a\"><input type=\"hidden\" \
+             name=\"tags\" value=\"b\"><button"
+        ),
+        "{html}"
+    );
+    assert!(
+        html.contains("<a href=\"?page=2&amp;tags=a&amp;tags=b\""),
+        "{html}"
+    );
+}
+
+#[test]
 fn a_page_of_another_size_keeps_it_on_every_link_and_in_its_filter_form() {
     let template = common::loaded("orders", SCREEN);
     let page = json!({

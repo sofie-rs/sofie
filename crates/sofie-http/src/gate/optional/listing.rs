@@ -249,7 +249,12 @@ fn asked<T: Source, Q: Input + FieldNames>(query: &str) -> Result<Listing<T, Q>>
             _ if value.is_empty() && key.strip_suffix(".empty").is_none() => {}
             SEARCH if searched::<T::Base>() => search = Some(value),
             _ if Q::FIELD_NAMES.contains(&parameter_name(&key)) => {
-                asked_parameters.insert(key, Value::String(value));
+                match asked_parameters.get_mut(&key) {
+                    Some(asked) => crate::dotted_name::repeat(asked, value),
+                    None => {
+                        asked_parameters.insert(key, Value::String(value));
+                    }
+                }
             }
             _ if crate::query::is_tracking_key(&key) && !selects::<T>(parameter_name(&key)) => {}
             _ => add_filter(&mut filters, filter_of::<T>(key, value)?)?,
@@ -281,15 +286,27 @@ fn parameter_name(key: &str) -> &str {
 /// flat, as links and the filter form write them back.
 fn read_parameters<Q: Input>(asked: &Map<String, Value>) -> Result<(Option<Q>, Vec<FieldError>)> {
     let mut nested = Map::new();
-    for (key, value) in asked {
-        let text = value.as_str().unwrap_or_default().to_owned();
-        crate::dotted_name::insert(&mut nested, key, text)?;
+    for (key, text) in asked_texts(asked) {
+        crate::dotted_name::insert(&mut nested, key, text.to_owned())?;
     }
     match Q::from_json(Value::Object(nested)) {
         Ok(parameters) => Ok((Some(parameters), Vec::new())),
         Err(Error::Invalid(refused)) => Ok((None, refused)),
         Err(error) => Err(error),
     }
+}
+
+/// A repeated parameter is a list, each of its values asked again under its name.
+fn asked_texts(asked: &Map<String, Value>) -> impl Iterator<Item = (&str, &str)> {
+    asked.iter().flat_map(|(name, value)| {
+        let values = match value {
+            Value::Array(values) => values.as_slice(),
+            single => std::slice::from_ref(single),
+        };
+        values
+            .iter()
+            .filter_map(move |value| Some((name.as_str(), value.as_str()?)))
+    })
 }
 
 const fn names_any(names: &[&str], reserved: &[&str]) -> bool {
@@ -394,12 +411,11 @@ fn export_link(
     query: &Map<String, Value>,
 ) -> String {
     let mut link = path;
-    let asked = sort.map(|sort| (SORT, sort)).into_iter().chain(
-        query
-            .iter()
-            .chain(filter)
-            .filter_map(|(name, value)| Some((name.as_str(), value.as_str()?))),
-    );
+    let asked = sort
+        .map(|sort| (SORT, sort))
+        .into_iter()
+        .chain(asked_texts(query))
+        .chain(asked_texts(filter));
     for (index, (name, value)) in asked.enumerate() {
         link.push(if index == 0 { '?' } else { '&' });
         percent::push_encoded(&mut link, name, percent::is_unreserved);
@@ -1057,6 +1073,47 @@ mod tests {
             asked::<Booking, Around>("nearby=Ulm"),
             Err(Error::BadRequest(_))
         ));
+    }
+
+    struct Tagged {
+        tags: Vec<String>,
+    }
+
+    impl Input for Tagged {
+        fn from_json(value: Value) -> Result<Self> {
+            let mut fields = sofie_db::InputFields::new(value)?;
+            let tags = fields.optional::<Vec<String>>("tags");
+            fields.finish()?;
+            Ok(Self {
+                tags: tags?.unwrap_or_default(),
+            })
+        }
+    }
+
+    impl FieldNames for Tagged {
+        const FIELD_NAMES: &'static [&'static str] = &["tags"];
+    }
+
+    #[test]
+    fn a_repeated_query_parameter_is_a_list_as_query_reads_it() {
+        let listing = asked::<Booking, Tagged>("tags=a&tags=b&status=OPEN").unwrap();
+
+        assert_eq!(listing.parameters().unwrap().tags, ["a", "b"]);
+        assert_eq!(
+            Value::Object(listing.asked_parameters.clone()),
+            json!({"tags": ["a", "b"]})
+        );
+        let link = export_link(
+            "/bookings.csv".to_owned(),
+            None,
+            &Map::new(),
+            &listing.asked_parameters,
+        );
+        assert_eq!(link, "/bookings.csv?tags=a&tags=b");
+
+        let scalar = asked::<Booking, Around>("near=Ulm&near=Bonn").unwrap();
+        assert!(scalar.parameters().is_none());
+        assert_eq!(scalar.refused_parameters[0].field, "near");
     }
 
     struct Budgeted {

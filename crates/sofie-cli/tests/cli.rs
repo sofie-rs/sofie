@@ -518,9 +518,14 @@ fn gen_keeps_the_app_s_entry_points_passing_the_flags_its_wiring_takes() {
         "fn main() -> sofie::core::Result<()> {\n    sofie::run(shop::MODULES, shop::app, \
          shop::worker)\n}\n",
     );
+    fixture.write(
+        "app/src/bin/worker.rs",
+        "fn main() -> sofie::core::Result<()> {\n    sofie::run_worker(shop::MODULES, shop::worker)\n}\n",
+    );
     let flagless = (
         fixture.read("app/src/lib.rs"),
         fixture.read("app/src/main.rs"),
+        fixture.read("app/src/bin/worker.rs"),
     );
     assert_eq!(fixture.sofie(&["gen"]).status.code(), Some(0));
     assert_eq!(stdout(&fixture.sofie(&["check"])), "ok\n");
@@ -535,6 +540,8 @@ fn gen_keeps_the_app_s_entry_points_passing_the_flags_its_wiring_takes() {
         "this file calls `sofie::run`",
         "  --> app/src/main.rs:2\n",
         "call `sofie::run_with_flags`",
+        "  --> app/src/bin/worker.rs:2\n",
+        "call `sofie::run_worker_with_flags`",
     ] {
         assert!(check.contains(expected), "missing {expected} in {check}");
     }
@@ -550,6 +557,11 @@ fn gen_keeps_the_app_s_entry_points_passing_the_flags_its_wiring_takes() {
         fixture
             .read("app/src/main.rs")
             .contains("sofie::run_with_flags(")
+    );
+    assert!(
+        fixture
+            .read("app/src/bin/worker.rs")
+            .contains("sofie::run_worker_with_flags(")
     );
 
     fixture.write(
@@ -567,7 +579,8 @@ fn gen_keeps_the_app_s_entry_points_passing_the_flags_its_wiring_takes() {
     assert_eq!(
         (
             fixture.read("app/src/lib.rs"),
-            fixture.read("app/src/main.rs")
+            fixture.read("app/src/main.rs"),
+            fixture.read("app/src/bin/worker.rs")
         ),
         flagless
     );

@@ -389,8 +389,6 @@ impl Pipeline {
         let request = asked.request;
         #[cfg(feature = "remote-contracts")]
         let acting = found.session.acting();
-        #[cfg(feature = "engine")]
-        let preferred_language = found.session.language();
         let matched = Matched {
             parameters: found.parameters,
             query: handler_query(&request.uri, target),
@@ -401,9 +399,9 @@ impl Pipeline {
             deadline: asked.deadline.clone(),
             app: crate::AppName::of_serving(&self.endpoints.serving),
             route: target.name,
+            module: target.module,
             #[cfg(feature = "idempotency")]
             work,
-            #[cfg(any(feature = "signed-links", feature = "shield"))]
             keys: std::sync::Arc::clone(&self.sessions.keys),
             #[cfg(any(feature = "flags", feature = "permissions"))]
             gates: found.gates.clone(),
@@ -439,7 +437,7 @@ impl Pipeline {
             #[cfg(feature = "live")]
             principal,
             #[cfg(feature = "engine")]
-            preferred_language,
+            page_session: matched.session.page_session(),
         };
         let answer = sofie_core::moves::recorded(route_answer.answer(matched));
         #[cfg(feature = "remote-contracts")]

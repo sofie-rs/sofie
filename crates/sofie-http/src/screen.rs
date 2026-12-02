@@ -29,6 +29,7 @@ pub(crate) struct ScreenPage<'a> {
     pub(crate) title: &'a str,
     pub(crate) language: Language<'a>,
     pub(crate) module: &'a str,
+    pub(crate) flash: &'a crate::flash::RequestFlash,
     pub(crate) content_security: &'a AreaContentSecurity,
     #[cfg(feature = "islands")]
     pub(crate) islands: Option<sofie_engine::islands::IslandLinks>,
@@ -66,13 +67,11 @@ pub(crate) fn answer(
         Wanted::Html { fragment: None } if let Some(bundle) = screen.client_bundle() => {
             answer::or_failure(crate::client_page::shell(screen, bundle, result), caller)
         }
-        Wanted::Html { fragment } => answer::or_failure(
-            read(screen, result, |data| match fragment {
-                Some(id) => requested_fragment(screen, data, id),
-                None => page(screen, data, &[], None),
-            }),
+        Wanted::Html { fragment: Some(id) } => answer::or_failure(
+            read(screen, result, |data| requested_fragment(screen, data, id)),
             caller,
         ),
+        Wanted::Html { fragment: None } => answer::or_failure(flashed_page(screen, result), caller),
     };
     response
         .headers_mut()
@@ -132,6 +131,23 @@ pub(crate) fn refused_page(
         response
     });
     answer::or_failure(rendered, asked.caller)
+}
+
+/// Not stored, so neither the browser nor an `ETag` brings the message back.
+fn flashed_page(screen: &ScreenPage<'_>, result: Result<Reply>) -> Result<Response> {
+    let flash = result
+        .is_ok()
+        .then(|| screen.flash.take_brought())
+        .flatten();
+    let notice: Vec<String> = flash.iter().map(ToString::to_string).collect();
+    let mut response = read(screen, result, |data| page(screen, data, &notice, None))?;
+    if flash.is_some() {
+        response.headers_mut().insert(
+            http::header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        );
+    }
+    Ok(response)
 }
 
 /// Out of band, so a form that posted comes back empty with its error slots cleared.

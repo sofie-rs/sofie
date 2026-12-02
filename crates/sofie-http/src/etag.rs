@@ -144,6 +144,13 @@ impl<'r> Keyed<'r> {
         let Some(fingerprint) = fingerprint else {
             return response;
         };
+        if response
+            .headers()
+            .get(CACHE_CONTROL)
+            .is_some_and(|value| value == "no-store")
+        {
+            return response;
+        }
         let tag = tag_of(fingerprint);
         let mut response = match response.status() {
             StatusCode::OK if is_held(&self.asked.request.headers, &tag) => not_modified(&tag),

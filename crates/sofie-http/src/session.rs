@@ -345,6 +345,7 @@ pub(crate) struct Sessions {
     #[cfg(any(feature = "tokens", feature = "session-list"))]
     pub(crate) members: Option<Arc<dyn AreaMembers>>,
     pub(crate) cookies: CookieNames,
+    pub(crate) declared_cookies: Arc<crate::app_cookie::DeclaredCookies>,
     #[cfg(feature = "session-list")]
     pub(crate) records: crate::session_cache::SessionCache,
 }
@@ -368,6 +369,12 @@ impl Sessions {
             #[cfg(feature = "flows")]
             flow: self.cookies.flow_value(headers).map(str::to_owned),
             is_dead,
+            app_cookies: crate::app_cookie::RequestCookies::opened(headers, &self.declared_cookies),
+            #[cfg(feature = "engine")]
+            flash: crate::flash::RequestFlash::opened(
+                &self.keys,
+                self.cookies.flash_value(headers),
+            ),
             #[cfg(all(feature = "toolbar", debug_assertions))]
             toolbar,
             #[cfg(feature = "replica")]
@@ -404,6 +411,13 @@ fn log_unopened(error: OpenError) {
     }
 }
 
+/// What a page reads of its session: the account's language and the flash it brought.
+#[cfg(feature = "engine")]
+pub(crate) struct PageSession {
+    pub(crate) language: Option<Arc<str>>,
+    pub(crate) flash: crate::flash::RequestFlash,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct RequestSession {
     claims: Option<SessionClaims>,
@@ -420,6 +434,9 @@ pub(crate) struct RequestSession {
     client: Client,
     /// Tampered, sealed by a retired key or expired; it is cleared.
     is_dead: bool,
+    app_cookies: crate::app_cookie::RequestCookies,
+    #[cfg(feature = "engine")]
+    flash: crate::flash::RequestFlash,
     changes: Arc<Mutex<Changes>>,
     /// A bearer token's; its request never writes a cookie.
     #[cfg(feature = "tokens")]
@@ -563,6 +580,23 @@ impl RequestSession {
         unpoisoned::lock(&self.changes).committed = true;
     }
 
+    #[cfg(feature = "engine")]
+    pub(crate) fn flash(&self) -> &crate::flash::RequestFlash {
+        &self.flash
+    }
+
+    #[cfg(feature = "engine")]
+    pub(crate) fn page_session(&self) -> PageSession {
+        PageSession {
+            language: self.language(),
+            flash: self.flash.clone(),
+        }
+    }
+
+    pub(crate) fn app_cookies(&self) -> &crate::app_cookie::RequestCookies {
+        &self.app_cookies
+    }
+
     pub(crate) fn signed_in_area(&self) -> Option<&'static str> {
         match self.committed_change() {
             Some(Change::SignIn { area, .. }) => Some(area),
@@ -598,6 +632,9 @@ impl RequestSession {
                 Err(error) => return answer::failure(error, caller),
             };
         }
+        if let Err(error) = self.finish_cookies(&mut response, sessions) {
+            return answer::failure(error, caller);
+        }
         match self.cookie(sessions, now) {
             Ok(Some(cookie)) => {
                 response.headers_mut().append(SET_COOKIE, cookie);
@@ -606,6 +643,24 @@ impl RequestSession {
             Ok(None) => response,
             Err(error) => answer::failure(error, caller),
         }
+    }
+
+    /// A module's cookies and the flash, each written only once the outcome has committed.
+    fn finish_cookies(&self, response: &mut Response, sessions: &Sessions) -> Result<()> {
+        let committed = unpoisoned::lock(&self.changes).committed;
+        let headers = response.headers_mut();
+        if committed {
+            for cookie in self.app_cookies.taken_writes() {
+                headers.append(SET_COOKIE, cookie);
+            }
+        }
+        #[cfg(feature = "engine")]
+        if let Some(value) = self.flash.cookie_value(&sessions.keys, committed)? {
+            headers.append(SET_COOKIE, sessions.cookies.flash(&value)?);
+        }
+        #[cfg(not(feature = "engine"))]
+        let _ = sessions;
+        Ok(())
     }
 
     /// A bearer client sends no cookie back, so it reads the replica at once.

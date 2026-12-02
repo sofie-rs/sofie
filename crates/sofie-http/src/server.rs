@@ -25,6 +25,7 @@ use sofie_core::Result;
 
 use crate::App;
 use crate::answer::{self, Response};
+use crate::app_cookie::DeclaredCookies;
 #[cfg(feature = "engine")]
 use crate::assets::Assets;
 use crate::cookie::CookieNames;
@@ -108,6 +109,7 @@ pub(crate) async fn serve(
             #[cfg(any(feature = "tokens", feature = "session-list"))]
             members: app.members,
             cookies: cookies.clone(),
+            declared_cookies: Arc::new(DeclaredCookies::of(&app.serving.cookies)?),
             #[cfg(feature = "session-list")]
             records: crate::session_cache::SessionCache::default(),
         },

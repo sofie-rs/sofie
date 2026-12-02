@@ -18,6 +18,8 @@ pub struct CookieNames {
     flow: Arc<str>,
     #[cfg(feature = "replica")]
     primary: Arc<str>,
+    #[cfg(feature = "engine")]
+    flash: Arc<str>,
 }
 
 const SESSION_ATTRIBUTES: &str = "Path=/; Secure; HttpOnly; SameSite=Lax";
@@ -47,6 +49,8 @@ impl CookieNames {
             flow: format!("__Host-{app}-flow").into(),
             #[cfg(feature = "replica")]
             primary: format!("__Host-{app}-primary").into(),
+            #[cfg(feature = "engine")]
+            flash: format!("__Host-{app}-flash").into(),
         })
     }
 
@@ -91,6 +95,23 @@ impl CookieNames {
     }
 }
 
+#[cfg(feature = "engine")]
+impl CookieNames {
+    pub(crate) fn flash_value<'h>(&self, headers: &'h HeaderMap) -> Option<&'h str> {
+        named(headers, &self.flash)
+    }
+
+    /// An empty value clears it.
+    pub(crate) fn flash(&self, sealed: &str) -> Result<HeaderValue> {
+        let max_age = if sealed.is_empty() {
+            0
+        } else {
+            crate::flash::MAX_AGE_SECONDS
+        };
+        set(&self.flash, sealed, max_age)
+    }
+}
+
 #[cfg(feature = "replica")]
 impl CookieNames {
     /// Set on a write's answer, so the client's next reads skip the replica.
@@ -103,7 +124,7 @@ impl CookieNames {
     }
 }
 
-fn set(name: &str, value: &str, max_age: i64) -> Result<HeaderValue> {
+pub(crate) fn set(name: &str, value: &str, max_age: i64) -> Result<HeaderValue> {
     HeaderValue::try_from(format!(
         "{name}={value}; Max-Age={max_age}; {SESSION_ATTRIBUTES}"
     ))
@@ -117,9 +138,14 @@ fn is_token_byte(byte: u8) -> bool {
 
 /// Split as bytes: another cookie's non-ASCII value must not hide ours.
 pub(crate) fn named<'h>(headers: &'h HeaderMap, name: &str) -> Option<&'h str> {
-    headers
-        .get_all(COOKIE)
-        .iter()
+    named_in(headers.get_all(COOKIE).iter(), name)
+}
+
+pub(crate) fn named_in<'h>(
+    values: impl Iterator<Item = &'h HeaderValue>,
+    name: &str,
+) -> Option<&'h str> {
+    values
         .flat_map(|header| header.as_bytes().split(|byte| *byte == b';'))
         .find_map(|pair| {
             let value = pair

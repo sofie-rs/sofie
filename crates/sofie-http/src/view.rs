@@ -38,14 +38,14 @@ pub(crate) struct RouteAnswer<'r> {
     #[cfg(feature = "live")]
     pub(crate) principal: Option<sofie_core::Uuid>,
     #[cfg(feature = "engine")]
-    pub(crate) preferred_language: Option<std::sync::Arc<str>>,
+    pub(crate) page_session: crate::session::PageSession,
 }
 
 impl RouteAnswer<'_> {
     #[cfg(feature = "engine")]
     fn language(&self) -> crate::language::Language<'_> {
         self.screens
-            .language(self.asked.request, self.preferred_language.as_deref())
+            .language(self.asked.request, self.page_session.language.as_deref())
     }
 
     pub(crate) async fn answer(&self, matched: Matched) -> Response {
@@ -106,7 +106,7 @@ impl RouteAnswer<'_> {
             return answer::moved(&self.asked.request.uri, from, to, caller);
         }
         #[cfg(feature = "etag")]
-        if let Some(unchanged) = crate::etag::unchanged(self.asked, &result) {
+        if let Some(unchanged) = unchanged(self, &result) {
             return unchanged;
         }
         #[cfg(feature = "engine")]
@@ -344,6 +344,7 @@ impl RouteAnswer<'_> {
             title: &view.title,
             language: self.language(),
             module: self.target.module,
+            flash: &self.page_session.flash,
             content_security: &self.target.admission.area.content_security,
             #[cfg(feature = "islands")]
             islands: self.screens.islands.links(self.target.audience.name),
@@ -353,6 +354,16 @@ impl RouteAnswer<'_> {
             answer: self,
         })
     }
+}
+
+/// A browser holding the page would show it again without its flash.
+#[cfg(feature = "etag")]
+fn unchanged(answer: &RouteAnswer<'_>, result: &Result<Reply>) -> Option<Response> {
+    #[cfg(feature = "engine")]
+    if answer.page_session.flash.brought() {
+        return None;
+    }
+    crate::etag::unchanged(answer.asked, result)
 }
 
 /// A client area's runtime posts like a form, and is answered by the route's view too.

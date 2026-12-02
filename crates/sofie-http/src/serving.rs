@@ -16,6 +16,8 @@ pub struct Serving {
     pub(crate) keys: Option<SigningKeys>,
     pub(crate) dependencies: Vec<Dependency>,
     pub(crate) readiness: Readiness,
+    /// Each module's `Module::cookies`, by module.
+    pub(crate) cookies: Vec<(&'static str, crate::AppCookie)>,
     #[cfg(feature = "trusted-proxies")]
     pub(crate) proxies: crate::TrustedProxies,
     #[cfg(feature = "metrics")]

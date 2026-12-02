@@ -20,9 +20,9 @@ pub(crate) struct Matched {
     pub(crate) deadline: crate::deadline::Deadline,
     pub(crate) app: crate::AppName,
     pub(crate) route: Option<&'static str>,
+    pub(crate) module: &'static str,
     #[cfg(feature = "idempotency")]
     pub(crate) work: Option<sofie_db::Work>,
-    #[cfg(any(feature = "signed-links", feature = "shield"))]
     pub(crate) keys: std::sync::Arc<sofie_auth::SigningKeys>,
     #[cfg(any(feature = "flags", feature = "permissions"))]
     pub(crate) gates: crate::gate::RequestGates,

@@ -26,6 +26,8 @@ pub struct Module {
     pub forms: &'static [Form],
     pub areas: &'static [Mount],
     pub jobs: fn(Worker) -> Worker,
+    /// The cookies its handlers keep through `Cookies`.
+    pub cookies: &'static [crate::AppCookie],
 }
 
 /// A module depends only on its own tier or lower ones.
@@ -65,6 +67,7 @@ impl Module {
             forms: &[],
             areas: &[],
             jobs: no_jobs,
+            cookies: &[],
         }
     }
 }
@@ -92,7 +95,7 @@ impl App {
     #[must_use]
     pub fn modules(mut self, modules: &[Module]) -> Self {
         for module in modules {
-            self.names.extend_from_slice(module.route_names);
+            register(&mut self, module);
         }
         modules.iter().fold(self, |app, module| {
             module
@@ -101,4 +104,10 @@ impl App {
                 .fold(app, |app, mount| mount(app, module.name))
         })
     }
+}
+
+fn register(app: &mut App, module: &Module) {
+    app.names.extend_from_slice(module.route_names);
+    let cookies = module.cookies.iter().map(|cookie| (module.name, *cookie));
+    app.serving.cookies.extend(cookies);
 }

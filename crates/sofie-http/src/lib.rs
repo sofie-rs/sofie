@@ -1,6 +1,7 @@
 mod admission;
 mod answer;
 mod app;
+mod app_cookie;
 mod area;
 #[cfg(feature = "engine")]
 mod assets;
@@ -41,6 +42,8 @@ mod etag;
     all(feature = "development", debug_assertions)
 ))]
 mod extras;
+#[cfg(feature = "engine")]
+mod flash;
 #[cfg_attr(not(feature = "engine"), path = "json_only.rs")]
 mod form;
 #[cfg(feature = "gates")]
@@ -116,6 +119,7 @@ mod view;
 mod webhook;
 
 pub use app::App;
+pub use app_cookie::{AppCookie, Cookies};
 pub use area::{Access, Area, AreaPrincipal, Client, Visitor, Web};
 #[cfg(feature = "tokens")]
 pub use bearer::Bearer;
@@ -133,6 +137,8 @@ pub use cookie::CookieNames;
 pub use cors::{Cors, CorsOrigins};
 #[cfg(feature = "csv")]
 pub use csv::CsvRows;
+#[cfg(feature = "engine")]
+pub use flash::Flash;
 #[cfg(feature = "gates")]
 pub use gate::*;
 pub use guard::Next;

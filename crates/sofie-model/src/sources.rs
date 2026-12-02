@@ -48,10 +48,12 @@ pub(crate) fn module_tree(
         syntax: BTreeMap::new(),
         module_paths: BTreeMap::new(),
         found: Found::default(),
+        conditional_variants: Vec::new(),
     };
     for root in roots {
         walk.visit_file(&root, Vec::new(), None)?;
     }
+    walk.refuse_conditional_variants()?;
     let files = walk
         .syntax
         .iter()
@@ -71,6 +73,9 @@ struct Walk {
     syntax: BTreeMap<PathBuf, syn::File>,
     module_paths: BTreeMap<PathBuf, Vec<String>>,
     found: Found,
+    /// Variant flags under a `cfg`, by index into the declarations: one is wired only once a
+    /// gate names it, and gates are known when the whole crate is read.
+    conditional_variants: Vec<(usize, CfgAt)>,
 }
 
 struct Scope<'a> {
@@ -183,7 +188,11 @@ impl Walk {
     ) -> Result<(), ModelError> {
         let wired_before = self.found.wired_count();
         let named_before = self.found.named_by_wiring_count();
+        let declarations_before = self.found.code.features.declarations.len();
         collect_item(item, file, imports, &mut self.found)?;
+        if let Some(cfg) = &condition {
+            self.note_conditional_variants(declarations_before, cfg);
+        }
         let wired = self.found.wired_count() > wired_before;
         let named = wired || self.found.named_by_wiring_count() > named_before;
         if named
@@ -201,20 +210,39 @@ impl Walk {
         }
         match condition {
             Some(cfg) if wired && self.conditional_wiring == ConditionalWiring::Refused => {
-                Err(ModelError::new(
-                    file,
-                    line_of(item),
-                    format!(
-                        "this wired item is compiled only under the `cfg` at {}:{}, but the \
-                         wiring names it in every build; remove the `cfg`, or `#[cfg(test)]` \
-                         to keep it out of the wiring",
-                        cfg.file.display(),
-                        cfg.line
-                    ),
-                ))
+                Err(conditionally_wired(file, line_of(item), &cfg))
             }
             _ => Ok(()),
         }
+    }
+
+    fn note_conditional_variants(&mut self, declarations_before: usize, cfg: &CfgAt) {
+        let declarations = &self.found.code.features.declarations;
+        let noted = (declarations_before..declarations.len())
+            .filter(|index| declarations[*index].variants)
+            .map(|index| (index, cfg.clone()));
+        self.conditional_variants.extend(noted);
+    }
+
+    fn refuse_conditional_variants(&self) -> Result<(), ModelError> {
+        if self.conditional_wiring == ConditionalWiring::Allowed {
+            return Ok(());
+        }
+        let features = &self.found.code.features;
+        for (index, cfg) in &self.conditional_variants {
+            let declaration = &features.declarations[*index];
+            if features
+                .wired()
+                .any(|wired| std::ptr::eq(wired, declaration))
+            {
+                return Err(conditionally_wired(
+                    &declaration.file,
+                    declaration.line,
+                    cfg,
+                ));
+            }
+        }
+        Ok(())
     }
 
     fn visit_declared(
@@ -260,6 +288,19 @@ impl Walk {
             (false, false) => Ok(()),
         }
     }
+}
+
+fn conditionally_wired(file: &Path, line: usize, cfg: &CfgAt) -> ModelError {
+    ModelError::new(
+        file,
+        line,
+        format!(
+            "this wired item is compiled only under the `cfg` at {}:{}, but the wiring names it \
+             in every build; remove the `cfg`, or `#[cfg(test)]` to keep it out of the wiring",
+            cfg.file.display(),
+            cfg.line
+        ),
+    )
 }
 
 #[derive(Clone)]

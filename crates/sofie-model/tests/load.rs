@@ -820,6 +820,8 @@ fn test_only_items_are_not_wired_and_other_cfg_is_an_error() {
         "\n#[cfg(feature = \"audit\")]\n#[on]\npub async fn audit(event: OrderPlaced) {}\n",
         "\n#[cfg(unix)]\npub mod listeners {\n    #[on]\n    pub async fn audit(event: OrderPlaced) {}\n}\n",
         "\n#[cfg(feature = \"beta\")]\npub const BETA: Feature = Feature::new(\"order.beta\");\n",
+        "\n#[cfg(feature = \"beta\")]\npub const LAYOUT: Variants<Layout> = Variants::new(\"order.layout\");\n\
+         #[job]\n#[feature(LAYOUT)]\npub async fn export() {}\n",
     ] {
         let fixture = Fixture::order(lib);
 

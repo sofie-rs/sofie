@@ -3,6 +3,7 @@ mod changes;
 mod dry_run;
 mod edit;
 mod generate;
+mod guides;
 mod instructions;
 mod protocol;
 mod read;

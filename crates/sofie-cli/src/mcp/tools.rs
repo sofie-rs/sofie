@@ -10,7 +10,7 @@ use super::edit::ScreenEdit;
 use super::generate::{self, Generator};
 use super::request::{self, Call};
 use super::session::{self, DevSession};
-use super::{ToolOutput, changes, read, task, traffic};
+use super::{ToolOutput, changes, guides, read, task, traffic};
 use crate::feature_command::FeatureChange;
 use crate::new_command::{NEW_COMMANDS, NewCommand};
 use crate::scaffold_tests::test_places;
@@ -215,6 +215,18 @@ const TOOLS: &[Tool] = &[
             "A changed file relative to the app root, as `app/src/lib.rs`.",
         )],
         run: |root, arguments| changes::changes(root, arguments.optional_text("path")),
+    },
+    Tool {
+        name: "guide",
+        description: "Read: use to learn how the framework works or why it is shaped so. Searches \
+                      the sections of sofie's own guides (`docs/structure.md`, `docs/core.md`) \
+                      by words and answers each match's resource URI and heading, heading \
+                      matches first; `resources/read` on a URI answers that section.",
+        parameters: &[text(
+            "words",
+            "Words every match holds, as `unit of work`; case does not matter.",
+        )],
+        run: |_, arguments| guides::search(arguments.text("words")),
     },
     Tool {
         name: "new_module",

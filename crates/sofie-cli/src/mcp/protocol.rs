@@ -2,6 +2,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use super::guides;
 use super::instructions::{SERVER_NAME, instructions};
 use super::session::DevSession;
 use super::tools;
@@ -12,6 +13,7 @@ const PARSE_ERROR: i64 = -32700;
 const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
+const RESOURCE_NOT_FOUND: i64 = -32002;
 
 pub(super) fn answer(root: &Path, session: &mut DevSession, line: &str) -> Option<String> {
     let message: Value = match serde_json::from_str(line) {
@@ -58,6 +60,8 @@ fn respond(
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": tools::definitions() })),
         "tools/call" => call(root, session, params),
+        "resources/list" => Ok(guides::resource_list()),
+        "resources/read" => read_resource(params),
         _ => Err((
             METHOD_NOT_FOUND,
             format!("`sofie mcp` has no method `{method}`"),
@@ -73,7 +77,10 @@ fn initialize(params: &Value) -> Value {
         .unwrap_or(PROTOCOL_VERSIONS[0]);
     json!({
         "protocolVersion": version,
-        "capabilities": { "tools": { "listChanged": false } },
+        "capabilities": {
+            "tools": { "listChanged": false },
+            "resources": { "subscribe": false, "listChanged": false },
+        },
         "serverInfo": { "name": SERVER_NAME, "version": env!("CARGO_PKG_VERSION") },
         "instructions": instructions(),
     })
@@ -98,6 +105,19 @@ fn call(root: &Path, session: &mut DevSession, params: &Value) -> Result<Value, 
         "content": [{ "type": "text", "text": output.text }],
         "isError": output.failed,
     }))
+}
+
+fn read_resource(params: &Value) -> Result<Value, (i64, String)> {
+    let uri = params.get("uri").and_then(Value::as_str).ok_or((
+        INVALID_PARAMS,
+        "`resources/read` names its resource in `uri`".to_owned(),
+    ))?;
+    guides::read_resource(uri).ok_or_else(|| {
+        (
+            RESOURCE_NOT_FOUND,
+            format!("`sofie mcp` has no resource `{uri}`; `resources/list` names them"),
+        )
+    })
 }
 
 fn failure(id: &Value, code: i64, message: &str) -> String {

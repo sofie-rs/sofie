@@ -62,6 +62,7 @@ fn initialize_negotiates_the_version_and_notifications_get_no_answer() {
     assert_eq!(answers[0]["result"]["protocolVersion"], "2025-03-26");
     assert_eq!(answers[0]["result"]["serverInfo"]["name"], "sofie");
     assert!(answers[0]["result"]["capabilities"]["tools"].is_object());
+    assert!(answers[0]["result"]["capabilities"]["resources"].is_object());
     assert_eq!(answers[1]["id"], "two");
     assert_eq!(answers[1]["result"]["protocolVersion"], "2025-06-18");
     assert_eq!(answers[2], json!({"jsonrpc": "2.0", "id": 3, "result": {}}));
@@ -94,6 +95,7 @@ fn tools_list_describes_every_tool_with_its_input_schema() {
             "check",
             "docs_page",
             "changes",
+            "guide",
             "new_module",
             "scaffold_tests",
             "gen",
@@ -189,9 +191,57 @@ fn the_instructions_map_each_step_to_tools_and_each_description_starts_with_its_
 }
 
 #[test]
+fn the_framework_guides_are_resources_by_section_and_the_guide_tool_finds_them() {
+    let uri = "sofie://guide/core/unit-of-work-return-what-changed";
+    let answers = exchange(
+        &shop(),
+        &[
+            json!({"jsonrpc": "2.0", "id": 1, "method": "resources/list"}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "resources/read", "params": {"uri": uri}}),
+            json!({"jsonrpc": "2.0", "id": 3, "method": "resources/read",
+                   "params": {"uri": "sofie://guide/core/nothing"}}),
+            json!({"jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": {}}),
+        ],
+    );
+    let (found, found_failed) = call(&shop(), "guide", &json!({"words": "Unit of WORK"}));
+    let (missing, missing_failed) = call(&shop(), "guide", &json!({"words": "zzqx"}));
+
+    let resources = answers[0]["result"]["resources"].as_array().unwrap();
+    let uris: Vec<&str> = resources
+        .iter()
+        .map(|resource| resource["uri"].as_str().unwrap())
+        .collect();
+    assert!(uris.contains(&uri), "{uris:?}");
+    assert!(
+        uris.contains(&"sofie://guide/structure/structure-and-glossary"),
+        "{uris:?}"
+    );
+    let listed = &resources[uris.iter().position(|listed| *listed == uri).unwrap()];
+    assert_eq!(listed["name"], "Unit of work: return what changed");
+    assert_eq!(listed["mimeType"], "text/markdown");
+    let contents = &answers[1]["result"]["contents"][0];
+    assert_eq!(contents["uri"], uri);
+    let text = contents["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("### Unit of work: return what changed\n"),
+        "{text}"
+    );
+    assert!(!text.contains("\n### "), "{text}");
+    assert_eq!(answers[2]["error"]["code"], -32002);
+    assert_eq!(answers[3]["error"]["code"], -32602);
+    assert!(!found_failed, "{found}");
+    let in_headings = found.split("in text:").next().unwrap();
+    assert!(
+        in_headings.contains(&format!("{uri}  Unit of work: return what changed")),
+        "{found}"
+    );
+    assert!(missing_failed && missing.contains("`zzqx`"), "{missing}");
+}
+
+#[test]
 fn malformed_and_unknown_requests_are_json_rpc_errors() {
     let input = "not json\n\
-                 {\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/list\"}\n\
+                 {\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"prompts/list\"}\n\
                  {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"deploy\"}}\n\
                  {\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"explain\",\"arguments\":{}}}\n\
                  {\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"gen\",\"arguments\":{\"dry_run\":\"yes\"}}}\n";

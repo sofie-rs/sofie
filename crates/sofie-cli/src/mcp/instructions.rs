@@ -15,7 +15,7 @@ const STEPS: &[Step] = &[
     Step {
         name: "Read",
         guidance: "`modules` first, then `explain` on any name (route, screen, event, job, \
-                   component).",
+                   component); `guide` searches the framework's own guides.",
         tools: &[
             "modules",
             "explain",
@@ -26,6 +26,7 @@ const STEPS: &[Step] = &[
             "tasks",
             "flows",
             "docs_page",
+            "guide",
         ],
     },
     Step {

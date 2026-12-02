@@ -1868,7 +1868,8 @@ it, and `sofie feature` changes the app's features:
   variable already in the environment winning.
 - **`sofie mcp [ROOT]`** (sofie-cli feature `mcp`) serves the same model to coding
   agents over the Model Context Protocol on stdio (JSON-RPC 2.0, the
-  `initialize`, `ping`, `tools/list` and `tools/call` subset), each tool
+  `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list` and
+  `resources/read` subset), each tool
   built on the function its CLI command uses and reading the app afresh:
   read tools `explain`, `modules`, `routes`, `tasks`, `components`, `schema`,
   `screens`, `flows`, `tests` (with `name`, one test's file, lines and source),
@@ -1876,7 +1877,12 @@ it, and `sofie feature` changes the app's features:
   renamed or deleted under the app root since git's last commit (read-only
   `git status --porcelain -z` scoped to the app root, refusing outside a
   repository) and with `path` answers that file's `git diff -M HEAD`, or a new
-  file's text; generate tools `new_module`,
+  file's text; `guide`, which searches the framework's own guides
+  (this file and `docs/core.md`, embedded in the CLI so an agent needs no
+  checkout of sofie) by words, heading matches first, and answers each
+  matching section's `sofie://guide/<doc>/<heading-slug>` URI, every `#`,
+  `##` and `###` section being a resource that `resources/read` answers as
+  markdown; generate tools `new_module`,
   `new_migration`, `new_aggregate`, `new_event`, `new_listener`, `new_task`,
   `new_topic`, `new_route`, `new_menu_entry`, `new_search`, `new_plan`, `new_mail`,
   `new_area`, `new_account_screen`, `new_impersonation`, `new_tenancy`,

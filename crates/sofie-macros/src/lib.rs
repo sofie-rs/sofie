@@ -17,6 +17,8 @@ mod contracts;
 #[path = "../../sofie-core/src/case.rs"]
 mod core_case;
 mod crate_path;
+#[cfg(feature = "contracts")]
+mod dto;
 mod enumeration;
 mod event;
 mod every;
@@ -151,6 +153,15 @@ pub fn task(arguments: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn contract(_arguments: TokenStream, item: TokenStream) -> TokenStream {
     contracts::attribute(item.into(), contracts::Boundary::Contract).into()
+}
+
+/// A contract DTO's serde, reached through the facade.
+#[cfg(feature = "contracts")]
+#[proc_macro_attribute]
+pub fn dto(arguments: TokenStream, item: TokenStream) -> TokenStream {
+    dto::attribute(arguments.into(), item.into())
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
 }
 
 /// Calls run in `<vendor>.<method>` spans; see `sofie::client`.

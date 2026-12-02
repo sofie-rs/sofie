@@ -62,8 +62,8 @@ impl Member {
     }
 }
 
-#[derive(sofie::serde::Deserialize, sofie::serde::Serialize, Debug, PartialEq)]
-#[serde(crate = "sofie::serde")]
+#[sofie::dto]
+#[derive(Debug, PartialEq)]
 pub struct MemberView {
     pub id: Uuid,
     pub name: String,
@@ -101,8 +101,7 @@ mod place_contract {
     use sofie::db::Uuid;
     use sofie::prelude::*;
 
-    #[derive(sofie::serde::Deserialize, sofie::serde::Serialize)]
-    #[serde(crate = "sofie::serde")]
+    #[sofie::dto]
     pub struct Place {
         pub id: Uuid,
         pub name: String,

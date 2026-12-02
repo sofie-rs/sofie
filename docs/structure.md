@@ -2060,7 +2060,12 @@ async fn customer_cancels_own_order(app: TestApp) {
   as the build script names it in `SOFIE_APP_CRATE`, else the package), as its
   wiring builds it (`MODULES`, `app`, `worker`; with flags when the
   wiring takes them), on a runtime of its own; `sofie_testing::start` and
-  `start_with_flags` build one by hand. A wiring with flags gives the app
+  `start_with_flags` build one by hand. `sofie_testing::with_env(&[("ORDER_LIMIT",
+  Some("3")), ("ORDER_NOTE", None)]).start(app, worker)` sets and unsets
+  settings for that app alone: the wiring loads configs with
+  `sofie::config::load_in(&db, …)`, which reads such an app's configs
+  afresh into its `Db`, and `Config<T>` reads the `Db`'s own first, so other
+  apps in the binary keep the process's. A wiring with flags gives the app
   and its worker one `Flags`, which `app.flags()` switches.
 - `app.as_(&principal)` calls as a principal with a session sealed by the
   app's keys at the clock's moment, without signing in, so it keeps working
@@ -3132,7 +3137,11 @@ What the modifiers do:
   `SOFIE_SIGNING_KEYS`. A changed, expired or unsigned link is a 403; the
   handler's `Query` and `Listing` read the link without the two. A job
   asks for `SignedUrls` too: the worker's database carries the same keys
-  (`Db::with_signing_keys`, given by `sofie::run` and sofie-testing).
+  (`Db::with_signing_keys`, given by `sofie::run` and sofie-testing). A
+  form posted without JavaScript is sent on to its `then_screen` page's path,
+  and a link's signature covers its own path only, so a signed action
+  refreshing a signed screen at another path refuses to serve; refresh the
+  screen at the action's path, or `then_redirect`.
 - `.idempotent()` (actions only) requires an `Idempotency-Key` header. The
   key is scoped to the route and the principal; the first answer is stored
   in `sofie.idempotency` for a day and replayed to retries, a key reused with

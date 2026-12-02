@@ -1280,6 +1280,36 @@ fn dead_code_is_named_nowhere_but_its_definition_a_re_export_or_a_doc() {
 }
 
 #[test]
+fn a_contracts_pub_items_are_exported_but_its_dependencies_are_checked() {
+    let fixture = Fixture::new();
+    let mut contract = crate_at(
+        &fixture,
+        "order-contract",
+        "pub struct Order;\npub fn place() {}\n",
+        "",
+    );
+    fixture.write(
+        "order-contract/Cargo.toml",
+        "[package]\n\n[dependencies]\nunused = \"1\"\n",
+    );
+    contract.dependencies = vec![dependency("unused")];
+    let module = crate_at(&fixture, "order", "pub struct Kept;\n", "");
+    let allowed = AllowList::read(fixture.root()).unwrap();
+
+    let findings = check_dead_code(&[&contract, &module], &[], &allowed, 0.5).unwrap();
+
+    let found: Vec<(&str, String)> = findings
+        .iter()
+        .map(|finding| (finding.rule.name(), finding.message.clone()))
+        .collect();
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert_eq!(found[0].0, "unused-dependency");
+    assert_contains(&found[0].1, "of `order-contract`");
+    assert_eq!(found[1].0, "unused-item");
+    assert_contains(&found[1].1, "`Kept`");
+}
+
+#[test]
 fn the_unused_share_counts_from_the_size_where_the_ceiling_allows_one_item() {
     let fixture = Fixture::new();
     let items = |count: usize| -> String {

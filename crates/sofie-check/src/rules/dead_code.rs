@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use sofie_model::naming::is_contract_package;
 use sofie_model::usage::{Mentions, PublicItem};
 use sofie_model::{Crate, Dependency, ModelError, Source};
 
@@ -68,12 +69,14 @@ fn dead_code_of<'model>(
     mentions: &Mentions,
     definitions: &BTreeMap<&str, usize>,
 ) -> DeadCode<'model> {
-    // What `sofie gen` writes is exported for others to call, used or not.
+    // What `sofie gen` writes, and all a contract makes `pub`, is exported for other crates
+    // and apps to name, used here or not.
     let generated = krate.gen_file();
+    let exported = is_contract_package(&krate.package);
     let items: Vec<(&Source, &PublicItem)> = krate
         .sources
         .iter()
-        .filter(|source| source.file != generated)
+        .filter(|source| !exported && source.file != generated)
         .flat_map(|source| source.public_items.iter().map(move |item| (source, item)))
         .collect();
     DeadCode {

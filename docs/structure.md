@@ -781,6 +781,11 @@ With `sofie`'s `contracts` feature:
   a handler of any module asks for `orders: Dep<dyn order_contract::Orders>`
   (D1, core.md). `sofie gen` provides each implementation to the app and the
   worker.
+- **Contract DTOs** a trait takes or returns are written with
+  `#[sofie::dto]`, which derives serde through `sofie::serde`, so the
+  contract needs no serde dependency of its own. `sofie check` does not
+  report a contract's `pub` items as dead code: they exist for other crates
+  and apps to name. Its dependencies are still checked.
 - **Extension points** are contract traits other modules implement under
   their `src/extensions/`; the declaring module asks for
   `Extensions<dyn Trait>`, every implementation in the wiring's order.

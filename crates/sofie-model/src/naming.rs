@@ -191,9 +191,16 @@ pub fn handler_module(method: Method) -> &'static str {
     }
 }
 
+const CONTRACT_SUFFIX: &str = "-contract";
+
 #[must_use]
 pub fn contract_package(module_package: &str) -> String {
-    format!("{module_package}-contract")
+    format!("{module_package}{CONTRACT_SUFFIX}")
+}
+
+#[must_use]
+pub fn is_contract_package(package: &str) -> bool {
+    package.ends_with(CONTRACT_SUFFIX)
 }
 
 #[must_use]

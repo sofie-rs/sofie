@@ -1,7 +1,8 @@
 //! A binary of its own: a span's interest is cached per callsite.
 
 use sofie::db::Db;
-use sofie::http::{Access, App, Area, AreaPrincipal, ListedRoute, Method};
+use sofie::http::{Access, App, Area, AreaPrincipal, ListedRoute, Method, RequestContext};
+use sofie::prelude::Result;
 use sofie_testing::{FakeDriver, TestServer};
 use sofie_webhooks::{WebhookArea, WebhookEvent};
 
@@ -23,6 +24,12 @@ impl Area for Member {
 
 impl WebhookArea for Member {
     const WEBHOOK_EVENTS: &'static [WebhookEvent] = &[];
+
+    fn managing<M: Send>(
+        _context: &mut RequestContext<Self, M>,
+    ) -> impl Future<Output = Result<()>> + Send {
+        std::future::ready(Ok(()))
+    }
 }
 
 fn requested(listed: &ListedRoute) -> (Method, String, String) {

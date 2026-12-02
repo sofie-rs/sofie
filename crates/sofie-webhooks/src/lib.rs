@@ -53,13 +53,12 @@ pub trait WebhookArea: Area + Sized {
     const WEBHOOK_EVENTS: &'static [WebhookEvent];
 
     /// Asked before every change and before endpoints, whose URLs are often credentials, or
-    /// deliveries, whose bodies are the owner's data, are read. Where several people act for one
-    /// principal, such as an organization, it limits that to those who may.
+    /// deliveries, whose bodies are the owner's data, are read. Required so that an area where
+    /// several people act for one principal, such as an organization, cannot leave every member
+    /// managing by omission; an area of one person per principal returns `Ok(())`.
     fn managing<M: Send>(
-        _context: &mut RequestContext<Self, M>,
-    ) -> impl Future<Output = Result<()>> + Send {
-        std::future::ready(Ok(()))
-    }
+        context: &mut RequestContext<Self, M>,
+    ) -> impl Future<Output = Result<()>> + Send;
 }
 
 struct Managing;

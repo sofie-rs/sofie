@@ -32,6 +32,12 @@ impl Area for Member {
 
 impl WebhookArea for Member {
     const WEBHOOK_EVENTS: &'static [WebhookEvent] = &[PAID, REFUNDED];
+
+    fn managing<M: Send>(
+        _context: &mut RequestContext<Self, M>,
+    ) -> impl Future<Output = Result<()>> + Send {
+        std::future::ready(Ok(()))
+    }
 }
 
 /// Where the principal is shared, as an organization is, and its viewer may not manage.

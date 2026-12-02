@@ -229,6 +229,8 @@ fn page_of(route: &Route, routes: &[Route], screens: &Screens) -> Result<Option<
         View::Json | View::Document(_) => Ok(None),
         View::Screen(screen) => require_loaded(route, &screen.key, screens).map(|()| None),
         View::Refresh(refresh) => {
+            #[cfg(feature = "signed-links")]
+            require_signed_page_at_own_path(route, &refresh.screen, routes)?;
             screen_route_for(route, &refresh.screen, routes, screens, "refreshes").map(Some)
         }
         View::Redirect(_) | View::Follow | View::RedirectOrFollow(_) => Ok(page_at(route, routes)),
@@ -258,6 +260,28 @@ fn screen_route_for(
     let page = screen_route_of(route, key, routes, purpose)?;
     require_fillable(route, &page, purpose)?;
     Ok(page)
+}
+
+/// A form post is sent on to its screen's path, and a link's signature covers only its own
+/// path, so a signed screen elsewhere would always answer 403 (decision 72).
+#[cfg(all(feature = "engine", feature = "signed-links"))]
+fn require_signed_page_at_own_path(route: &Route, key: &str, routes: &[Route]) -> Result<()> {
+    let elsewhere = routes.iter().find(|candidate| {
+        matches!(&candidate.view, View::Screen(screen) if screen.key == key)
+            && candidate.rules.signed
+            && candidate.path != route.path
+    });
+    let Some(page) = elsewhere else {
+        return Ok(());
+    };
+    Err(route_error(
+        route,
+        format_args!(
+            "refreshes screen {key}, whose signed route is at {}, but a signed link opens only \
+             its own path; refresh a screen at {} or use `then_redirect`",
+            page.path, route.path
+        ),
+    ))
 }
 
 #[cfg(feature = "engine")]

@@ -93,6 +93,34 @@ async fn an_action_on_a_signed_link_shows_its_signed_page_through_the_same_link(
     assert_eq!(page.status, StatusCode::OK);
 }
 
+#[tokio::test]
+async fn an_action_refreshing_a_signed_screen_at_another_path_fails_to_serve() {
+    let app = App::new(Db::new(FakeDriver::default()))
+        .screens(
+            sofie_http::screens_from_sources(&[("invites/web/ticket", INVITE_SCREEN)]).unwrap(),
+        )
+        .area("invites", |routes: &mut Routes<Web>| {
+            routes.screen("/ticket", "ticket", show_invite).signed();
+            routes
+                .post("/ticket/claim", claim_ticket)
+                .signed()
+                .then_screen("ticket", "ticket");
+        });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+
+    let error = app
+        .serving(|serving| serving.signing_keys(sofie_http::SigningKeys::generate().unwrap()))
+        .serve(listener, std::future::pending())
+        .await
+        .unwrap_err()
+        .to_string();
+
+    assert!(
+        error.contains("POST /ticket/claim refreshes screen invites/web/ticket, whose signed route is at /ticket"),
+        "{error}"
+    );
+}
+
 fn app() -> App {
     let screens = sofie_http::screens_from_sources(&[
         ("invites/web/invite", INVITE_SCREEN),

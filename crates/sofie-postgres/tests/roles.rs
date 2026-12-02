@@ -379,7 +379,8 @@ async fn assert_roles_hold(db: &Db, database: &TestDatabase) {
     );
 }
 
-const ROLE_NAMES: &str = include_str!("../migrations/0027_module_role_names.sql");
+/// The move of legacy roles as 0029 repeats it, with schema names compared as Postgres quotes them.
+const MOVING_ROLES: &str = include_str!("../migrations/0029_legacy_roles_of_keyword_modules.sql");
 
 async fn schema_owner(database: &TestDatabase, schema: &str) -> SqlValue {
     let postgres = Postgres::connect(database.url()).unwrap();
@@ -446,11 +447,6 @@ async fn migrated_client(database: &TestDatabase) -> tokio_postgres::Client {
     client
 }
 
-fn moving_roles() -> String {
-    let (_, moving) = ROLE_NAMES.split_once("-- A role made before").unwrap();
-    format!("--{moving}")
-}
-
 #[tokio::test]
 async fn a_role_named_as_its_schema_moves_to_the_database_s_name() {
     let database = TestDatabase::create().await;
@@ -458,7 +454,7 @@ async fn a_role_named_as_its_schema_moves_to_the_database_s_name() {
     let client = migrated_client(&database).await;
     client.batch_execute(LEGACY).await.unwrap();
 
-    client.batch_execute(&moving_roles()).await.unwrap();
+    client.batch_execute(MOVING_ROLES).await.unwrap();
 
     let renamed = client
         .query_one(
@@ -482,6 +478,35 @@ async fn a_role_named_as_its_schema_moves_to_the_database_s_name() {
     db.commit(&mut Item::<Delta>::new()).await.unwrap();
 }
 
+#[tokio::test]
+async fn a_module_named_as_an_sql_keyword_moves_its_role_too() {
+    let database = TestDatabase::create().await;
+    let client = migrated_client(&database).await;
+    client
+        .batch_execute(
+            &LEGACY
+                .replace("roles_delta", "\"analyse\"")
+                .replace("'\"analyse\"'", "'analyse'"),
+        )
+        .await
+        .unwrap();
+
+    client.batch_execute(MOVING_ROLES).await.unwrap();
+
+    let moved = client
+        .query_one(
+            "SELECT pg_get_userbyid(relowner)::text = sofie.module_role_name('analyse')
+             FROM pg_class WHERE oid = 'analyse.items'::regclass",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert!(
+        moved.get::<_, bool>(0),
+        "the keyword module's table moved to the new role"
+    );
+}
+
 /// Postgres's own per-user schema, and a schema no module of this app migrated.
 const FOREIGN_SCHEMAS: &str = "
     DO $$ BEGIN CREATE ROLE roles_personal LOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
@@ -498,7 +523,7 @@ async fn a_login_s_own_schema_and_a_schema_of_no_module_keep_their_roles() {
     let client = migrated_client(&database).await;
     client.batch_execute(FOREIGN_SCHEMAS).await.unwrap();
 
-    client.batch_execute(&moving_roles()).await.unwrap();
+    client.batch_execute(MOVING_ROLES).await.unwrap();
 
     for schema in ["roles_personal", "roles_foreign"] {
         assert_eq!(
@@ -532,7 +557,7 @@ async fn a_group_role_an_administrator_made_keeps_what_it_holds() {
     let client = migrated_client(&database).await;
     client.batch_execute(GROUP_ROLES).await.unwrap();
 
-    client.batch_execute(&moving_roles()).await.unwrap();
+    client.batch_execute(MOVING_ROLES).await.unwrap();
 
     for role in ["roles_zeta", "roles_eta"] {
         assert_eq!(
@@ -583,7 +608,7 @@ async fn a_legacy_role_this_login_may_not_drop_is_left_behind() {
     let client = migrated_client(&database).await;
     client.batch_execute(SHARED_LEGACY).await.unwrap();
 
-    client.batch_execute(&moving_roles()).await.unwrap();
+    client.batch_execute(MOVING_ROLES).await.unwrap();
 
     let moved = client
         .query_one(

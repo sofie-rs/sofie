@@ -44,7 +44,8 @@ pub(crate) const MIGRATIONS: Migrations = Migrations::new(
             "0025_messages_actor_area.sql",
             "0026_feed_actor.sql",
             "0027_module_role_names.sql",
-            "0028_module_role_name_length.sql"
+            "0028_module_role_name_length.sql",
+            "0029_legacy_roles_of_keyword_modules.sql"
         ]
     ),
 )

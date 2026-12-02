@@ -198,7 +198,9 @@ fn a_module_whose_contract_signs_organizations_in_is_refused() {
              const PREFIX: &'static str = \"/club\";\n    type Principal = Org;\n}}\n\n\
              pub struct Organization;\npub struct Local;\n\nimpl Area for Local {{\n    const NAME: \
              &'static str = \"local\";\n    const PREFIX: &'static str = \"/local\";\n    type \
-             Principal = Organization;\n}}\n"
+             Principal = Organization;\n}}\n\npub struct Guild;\n\nimpl Area for Guild {{\n    \
+             const NAME: &'static str = \"guild\";\n    const PREFIX: &'static str = \"/guild\";\n    \
+             type Principal = shared_types::Organization;\n}}\n"
         ),
     );
 
@@ -209,6 +211,7 @@ fn a_module_whose_contract_signs_organizations_in_is_refused() {
         [
             "its contract depends on sofie-tenancy",
             "area `club` signs organizations in through sofie-tenancy",
+            "area `guild` signs organizations in through sofie-tenancy",
             "area `team` signs organizations in through sofie-tenancy"
         ]
     );

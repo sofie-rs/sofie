@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use sofie_model::naming::{IDENTITY_PACKAGE, TENANCY_PACKAGE, contract_package, relative_path};
-use sofie_model::{App, Crate, Module};
+use sofie_model::{App, AreaDefinition, Crate, Module};
 
 use crate::env_example::remote_prefix;
 use crate::gen_command::{
@@ -214,7 +214,7 @@ fn needs_identity(app: &App, module: &Module) -> Vec<String> {
         if definition.is_permitted() {
             return Some(format!("area `{name}` checks sofie-identity's permissions"));
         }
-        if definition.principal_path == ORGANIZATION_PRINCIPAL {
+        if signs_organizations_in(app, definition) {
             return Some(format!(
                 "area `{name}` signs organizations in through {TENANCY_PACKAGE}"
             ));
@@ -227,6 +227,35 @@ fn needs_identity(app: &App, module: &Module) -> Vec<String> {
         .chain(contract_packages)
         .chain(member_areas)
         .collect()
+}
+
+/// Imports are resolved one hop, so an `Organization` another crate re-exports reads as that
+/// crate's; it counts when the crate defining the area depends on sofie-tenancy.
+fn signs_organizations_in(app: &App, definition: &AreaDefinition) -> bool {
+    if definition.principal_path == ORGANIZATION_PRINCIPAL {
+        return true;
+    }
+    let path = &definition.principal_path;
+    let reexported = path.last().is_some_and(|name| name == "Organization")
+        && path.first().is_some_and(|first| first != "crate");
+    reexported
+        && defining_crates(app, &definition.name).any(|krate| krate.depends_on(TENANCY_PACKAGE))
+}
+
+fn defining_crates<'app>(app: &'app App, area: &'app str) -> impl Iterator<Item = &'app Crate> {
+    let defines = move |areas: &[AreaDefinition]| areas.iter().any(|defined| defined.name == area);
+    let local = app
+        .modules
+        .iter()
+        .filter(move |module| defines(&module.defined_areas))
+        .flat_map(|module| std::iter::once(&module.krate).chain(&module.contract));
+    let remote = app
+        .split
+        .remote
+        .iter()
+        .filter(move |module| defines(&module.defined_areas))
+        .map(|module| &module.contract);
+    local.chain(remote)
 }
 
 /// Contracts the module depends on: of modules staying behind, or of ones already split off.

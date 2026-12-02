@@ -56,7 +56,7 @@ pub static MODULES: &[Module] = &[
 
 #[rustfmt::skip]
 pub fn app(db: Db, flags: Flags) -> Result<App> {
-    sofie::config::load::<tracker::config::TrackerConfig>("tracker")?;
+    sofie::config::load_in::<tracker::config::TrackerConfig>(&db, "tracker")?;
     flags.declare_features(&[tracker::module::REOPENING])?;
     let billing = sofie::billing::install(&db, &tracker::plans::PLANS).checked()?;
     sofie_content::install(&db, sofie_content::Settings::from_environment()?);

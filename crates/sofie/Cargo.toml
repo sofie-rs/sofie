@@ -61,7 +61,7 @@ spans = ["sofie-macros/span"]
 # For tests that assert on telemetry.
 capture = ["sofie-telemetry/capture"]
 # `#[derive(Config)]` structs read from `<MODULE>_*` keys.
-config = ["sofie-macros/config"]
+config = ["sofie-db/contracts", "sofie-macros/config"]
 children = ["sofie-db/children", "sofie-macros/children"]
 soft-delete = ["sofie-db/soft-delete"]
 # `Routes::group`: a child bound outside its parent is not found.

@@ -37,7 +37,7 @@ pub use server::TestServer;
 #[cfg(feature = "socket")]
 pub use socket::TestSocket;
 pub use sofie_macros::test_app;
-pub use start::start;
 #[cfg(feature = "flags")]
 pub use start::start_with_flags;
+pub use start::{TestStart, start, with_env};
 pub use wiring::{AppWiring, WorkerWiring, run_test_app};

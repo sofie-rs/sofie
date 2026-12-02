@@ -409,7 +409,7 @@ fn gen_writes_each_module_s_env_example_and_the_app_s() {
     assert!(
         fixture
             .read("app/src/wiring.rs")
-            .contains("sofie::config::load::<order::config::OrderConfig>(\"order\")?;"),
+            .contains("sofie::config::load_in::<order::config::OrderConfig>(&db, \"order\")?;"),
     );
 }
 

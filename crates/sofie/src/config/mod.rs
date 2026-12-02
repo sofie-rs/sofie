@@ -3,7 +3,7 @@ mod field;
 
 use std::any::type_name;
 use std::ops::Deref;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use sofie_core::{Error, Result};
 use sofie_values::Secret;
@@ -11,15 +11,24 @@ use sofie_values::Secret;
 use environment::Environment;
 pub use environment::{ConfigError, Entry};
 pub use field::{Field, FieldSpec, Group, Kind};
-use sofie_db::Resolve;
+use sofie_db::{Context, Db, Resolve};
 
-pub struct Config<T: 'static>(&'static T);
+pub struct Config<T: 'static>(Held<T>);
+
+enum Held<T: 'static> {
+    Loaded(&'static T),
+    /// A test app's own, read with its overrides (`override_environment`).
+    Overridden(Arc<T>),
+}
 
 impl<T> Deref for Config<T> {
     type Target = T;
 
     fn deref(&self) -> &T {
-        self.0
+        match &self.0 {
+            Held::Loaded(config) => config,
+            Held::Overridden(config) => config,
+        }
     }
 }
 
@@ -84,9 +93,39 @@ pub fn load<T: Group + Loaded + Send + Sync>(module: &str) -> Result<()> {
     Ok(())
 }
 
-impl<C: Send, T: Loaded + Send + Sync> Resolve<C> for Config<T> {
-    fn resolve(_context: &mut C) -> impl Future<Output = Result<Self>> + Send {
-        std::future::ready(loaded_config())
+/// Keys one app's configs read differently from the process's environment, set before the
+/// app is built, so a test can vary or unset a setting without a binary of its own.
+struct EnvironmentOverride(Vec<(String, Option<String>)>);
+
+/// Each `Some` sets its key and each `None` unsets it, for configs `load_in` reads into `db`.
+pub fn override_environment(db: &Db, overrides: &[(&str, Option<&str>)]) {
+    let overrides = overrides
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), value.map(str::to_owned)))
+        .collect();
+    sofie_db::provide(db, Arc::new(EnvironmentOverride(overrides)));
+}
+
+/// As `load`, unless `db` carries an environment override: then read afresh into `db` alone.
+pub fn load_in<T: Group + Loaded + Send + Sync>(db: &Db, module: &str) -> Result<()> {
+    let Some(environment) = sofie_db::provided::<EnvironmentOverride>(db) else {
+        return load::<T>(module);
+    };
+    let config: T = Environment::of_process()
+        .overridden(&environment.0)
+        .read(&module.to_ascii_uppercase())
+        .map_err(|error| Error::internal(format!("reading module `{module}`'s config"), error))?;
+    sofie_db::provide(db, Arc::new(config));
+    Ok(())
+}
+
+impl<C: Context, T: Loaded + Send + Sync> Resolve<C> for Config<T> {
+    fn resolve(context: &mut C) -> impl Future<Output = Result<Self>> + Send {
+        let overridden = sofie_db::provided::<T>(context.db());
+        std::future::ready(match overridden {
+            Some(config) => Ok(Config(Held::Overridden(config))),
+            None => loaded_config(),
+        })
     }
 }
 
@@ -97,7 +136,7 @@ fn loaded_config<T: Loaded + Sync>() -> Result<Config<T>> {
             type_name::<T>()
         ))
     })?;
-    Ok(Config(config))
+    Ok(Config(Held::Loaded(config)))
 }
 
 #[cfg(test)]
@@ -295,7 +334,7 @@ mod tests {
 
         let first = loaded_config::<UnsetConfig>().unwrap();
         let second = loaded_config::<UnsetConfig>().unwrap();
-        assert!(std::ptr::eq(first.0, second.0));
+        assert!(std::ptr::eq(&raw const *first, &raw const *second));
         assert_eq!(first.never_set_key, None);
     }
 

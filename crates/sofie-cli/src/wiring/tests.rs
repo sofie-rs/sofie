@@ -330,7 +330,7 @@ fn loads_each_module_s_config_before_the_app_is_built() {
     let wiring = formatted(&app("shop", vec![order]));
 
     let expected = "pub fn app(db: Db) -> Result<App> {\n    \
-                    sofie::config::load::<order::config::OrderConfig>(\"order\")?;\n    Ok(";
+                    sofie::config::load_in::<order::config::OrderConfig>(&db, \"order\")?;\n    Ok(";
     assert!(wiring.contains(expected), "missing {expected} in {wiring}");
 }
 

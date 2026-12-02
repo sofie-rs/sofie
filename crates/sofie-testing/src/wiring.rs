@@ -85,7 +85,7 @@ pub fn run_test_app<AppShape, WorkerShape, Test>(
         .build()
         .expect("building the test's runtime");
     runtime.block_on(async {
-        let app = crate::start::wired(&sofie_http::migrations(modules), app, worker).await;
+        let app = crate::start::wired(&sofie_http::migrations(modules), &[], app, worker).await;
         test(app).await;
     });
     drop(runtime);

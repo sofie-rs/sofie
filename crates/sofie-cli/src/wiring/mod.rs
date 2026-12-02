@@ -199,7 +199,7 @@ impl<'app> Wiring<'app> {
             let config = module.config.as_ref()?;
             let name = &module.krate.crate_name;
             let config_type = path(&format!("{name}::config::{}", config.type_name));
-            Some(quote!(sofie::config::load::<#config_type>(#name)?;))
+            Some(quote!(sofie::config::load_in::<#config_type>(&db, #name)?;))
         });
         let flags = self.gating.flags_parameter(false, true);
         let gates = self.gating.app_call();

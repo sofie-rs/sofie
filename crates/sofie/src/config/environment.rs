@@ -16,6 +16,17 @@ impl Environment {
         Self { variables }
     }
 
+    /// Each `Some` sets its key, each `None` unsets it.
+    pub(crate) fn overridden(mut self, overrides: &[(String, Option<String>)]) -> Self {
+        for (key, value) in overrides {
+            match value {
+                Some(value) => self.variables.insert(key.clone(), OsString::from(value)),
+                None => self.variables.remove(key),
+            };
+        }
+        self
+    }
+
     pub(crate) fn read<G: Group>(&self, prefix: &str) -> Result<G, ConfigError> {
         G::build(&Entry {
             environment: self,

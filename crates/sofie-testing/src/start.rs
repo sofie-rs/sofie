@@ -26,7 +26,7 @@ pub async fn start<Built>(
 where
     Built: Future<Output = Result<App>>,
 {
-    wired(&[], app, worker).await
+    wired(&[], &[], app, worker).await
 }
 
 #[cfg(feature = "flags")]
@@ -37,11 +37,48 @@ pub async fn start_with_flags<Built>(
 where
     Built: Future<Output = Result<App>>,
 {
-    wired(&[], app, worker).await
+    wired(&[], &[], app, worker).await
+}
+
+/// A test app whose module configs read these keys over the process's environment: each
+/// `Some` sets one and each `None` unsets it, for this app alone.
+pub struct TestStart<'o> {
+    overrides: &'o [(&'o str, Option<&'o str>)],
+}
+
+#[must_use]
+pub fn with_env<'o>(overrides: &'o [(&'o str, Option<&'o str>)]) -> TestStart<'o> {
+    TestStart { overrides }
+}
+
+impl TestStart<'_> {
+    pub async fn start<Built>(
+        self,
+        app: impl FnOnce(Db) -> Built,
+        worker: impl FnOnce(Db) -> Worker,
+    ) -> TestApp
+    where
+        Built: Future<Output = Result<App>>,
+    {
+        wired(&[], self.overrides, app, worker).await
+    }
+
+    #[cfg(feature = "flags")]
+    pub async fn start_with_flags<Built>(
+        self,
+        app: impl FnOnce(Db, Flags) -> Built,
+        worker: impl FnOnce(Db, &Flags) -> Worker,
+    ) -> TestApp
+    where
+        Built: Future<Output = Result<App>>,
+    {
+        wired(&[], self.overrides, app, worker).await
+    }
 }
 
 pub(crate) async fn wired<A, W, Application, Jobs>(
     migrations: &[Migrations],
+    overrides: &[(&str, Option<&str>)],
     app: Application,
     worker: Jobs,
 ) -> TestApp
@@ -54,6 +91,9 @@ where
     let clock = TestClock::starting_at(start_time(std::env::var(NOW_VARIABLE).ok()));
     let db = Db::new(connect(database.url())).with_clock(clock.clock());
     sofie_db::keep_raised(&db);
+    if !overrides.is_empty() {
+        sofie::config::override_environment(&db, overrides);
+    }
     db.schema()
         .migrate(migrations)
         .await

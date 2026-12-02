@@ -26,7 +26,7 @@ bytes.workspace = true
 # A test build of an app chooses no gateway adapter and so reaches no vendor:
 # its tests give each gateway a fake (`TestApp::fake`).
 # Without `postgres-tls`, so sofie-postgres's tests can build without it.
-sofie = { workspace = true, default-features = false, features = ["engine", "fixtures", "postgres"] }
+sofie = { workspace = true, default-features = false, features = ["config", "engine", "fixtures", "postgres"] }
 sofie-auth.workspace = true
 sofie-core = { workspace = true, features = ["testing"] }
 sofie-db = { workspace = true, features = ["testing"] }

@@ -8,6 +8,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 const RETRIES: u32 = 2;
+const MAX_IN_FLIGHT: u32 = 64;
 
 /// Keys `<MODULE>_<VENDOR>_*`; all but `BASE_URL` have defaults, and only HTTP vendors need it.
 #[derive(Debug, Default)]
@@ -21,6 +22,7 @@ pub struct Vendor {
     pub max_response_bytes: Option<u64>,
     pub retries: Option<u32>,
     pub redirects: Option<u32>,
+    pub max_in_flight: Option<u32>,
 }
 
 pub(crate) struct Allowed {
@@ -42,6 +44,7 @@ pub(crate) struct Limits {
     pub(crate) response_bytes: usize,
     pub(crate) retries: u32,
     pub(crate) redirects: u32,
+    pub(crate) in_flight: usize,
 }
 
 impl Vendor {
@@ -70,6 +73,12 @@ impl Vendor {
             .filter(|host| !host.is_empty())
             .collect();
         hosts.extend(base.iter().map(|base| base.host.clone()));
+        let in_flight = self.max_in_flight.unwrap_or(MAX_IN_FLIGHT);
+        if in_flight == 0 {
+            return Err(Error::internal_message(format!(
+                "{vendor}'s MAX_IN_FLIGHT is 0, which refuses every request; set it to 1 or more"
+            )));
+        }
         let milliseconds =
             |value: Option<u64>, default| value.map_or(default, Duration::from_millis);
         let limits = Limits {
@@ -79,6 +88,7 @@ impl Vendor {
                 .unwrap_or(usize::MAX),
             retries: self.retries.unwrap_or(RETRIES),
             redirects: self.redirects.unwrap_or(0),
+            in_flight: usize::try_from(in_flight).unwrap_or(usize::MAX),
         };
         let allowed = Allowed { hosts, private };
         Ok((base, allowed, limits))
@@ -117,6 +127,20 @@ mod tests {
 
         assert!(refused.to_string().contains("HTTPS"), "{refused}");
         assert!(settings(Some(true)).read("vendor").is_ok());
+    }
+
+    #[test]
+    fn no_request_in_flight_is_refused() {
+        let settings = Vendor {
+            max_in_flight: Some(0),
+            ..Vendor::default()
+        };
+
+        let Err(refused) = settings.read("vendor") else {
+            panic!("a MAX_IN_FLIGHT of 0 is refused");
+        };
+
+        assert!(refused.to_string().contains("MAX_IN_FLIGHT"), "{refused}");
     }
 
     #[test]

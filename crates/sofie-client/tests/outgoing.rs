@@ -425,6 +425,34 @@ async fn timeouts_and_the_response_size_cap_bound_a_request() {
 }
 
 #[tokio::test]
+async fn a_request_past_the_vendor_s_limit_is_refused_at_once_until_a_slot_frees() {
+    let server = Server::start().await;
+    let outgoing = server.outgoing(Vendor {
+        max_in_flight: Some(1),
+        ..Vendor::default()
+    });
+    let holding = outgoing.clone();
+    let slow = tokio::spawn(async move { holding.get("/slow").send().await });
+    while server.seen.connections.load(Ordering::SeqCst) == 0 {
+        tokio::task::yield_now().await;
+    }
+
+    let started = Instant::now();
+    let refused = outgoing.get("/ok").send().await.unwrap_err();
+    let waited = started.elapsed();
+    slow.abort();
+    let _ = slow.await;
+    let freed = outgoing.get("/ok").send().await;
+
+    assert!(
+        matches!(&refused, Error::Unavailable(message) if message.contains("MAX_IN_FLIGHT of 1")),
+        "{refused:?}"
+    );
+    assert!(waited < Duration::from_secs(1), "{waited:?}");
+    assert!(freed.is_ok(), "{freed:?}");
+}
+
+#[tokio::test]
 async fn only_an_idempotent_request_is_tried_again_and_its_key_is_sent() {
     let server = Server::start().await;
     let outgoing = server.outgoing(Vendor {

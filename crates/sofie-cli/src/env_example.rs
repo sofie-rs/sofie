@@ -267,7 +267,7 @@ const FRAMEWORK_KEYS: [(&str, KeyKind, &str); 51] = [
 ];
 
 /// A test holds this list to sofie-client's `Vendor`.
-const VENDOR_KEYS: [(&str, &str, KeyKind); 8] = [
+const VENDOR_KEYS: [(&str, &str, KeyKind); 9] = [
     (
         "BASE_URL",
         "Such as `https://api.stripe.com`: requests name paths below it; a vendor spoken to over HTTP needs it.",
@@ -306,6 +306,11 @@ const VENDOR_KEYS: [(&str, &str, KeyKind); 8] = [
     (
         "REDIRECTS",
         "How many redirects a `GET` follows; none when unset.",
+        KeyKind::Count,
+    ),
+    (
+        "MAX_IN_FLIGHT",
+        "Requests to the vendor at once; one past it is refused as unavailable rather than queued; 64 when unset.",
         KeyKind::Count,
     ),
 ];

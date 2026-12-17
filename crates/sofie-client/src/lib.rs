@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use http::Method;
 use sofie_core::{Error, Result};
+use tokio::sync::Semaphore;
 
 use breaker::Breakers;
 use connect::Connector;
@@ -58,6 +59,9 @@ struct Shared {
     vendor_hosts: Breakers,
     untrusted_hosts: Breakers,
     operations: Breakers,
+    /// Bounds the callers a slow vendor holds at once; apart for the same reason as the breakers.
+    vendor_slots: Semaphore,
+    untrusted_slots: Semaphore,
 }
 
 /// The wiring's constructor: not re-exported by the `sofie` facade, refused in modules by `sofie check`.
@@ -79,6 +83,8 @@ impl Outgoing {
                 vendor_hosts: Breakers::default(),
                 untrusted_hosts: Breakers::default(),
                 operations: Breakers::default(),
+                vendor_slots: Semaphore::new(limits.in_flight),
+                untrusted_slots: Semaphore::new(limits.in_flight),
             }),
         })
     }

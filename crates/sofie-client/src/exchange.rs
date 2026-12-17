@@ -6,6 +6,7 @@ use http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::Incoming;
 use sofie_core::{Error, Result};
+use tokio::sync::SemaphorePermit;
 use tracing::{Instrument, Span};
 
 use crate::Shared;
@@ -32,14 +33,33 @@ pub(crate) struct Exchange<'a> {
     pub(crate) keyed: bool,
 }
 
-impl Exchange<'_> {
+impl<'a> Exchange<'a> {
     pub(crate) async fn send(mut self, target: Target) -> Result<Response> {
         let span = telemetry::http_span(self.shared.vendor, &self.method, &target);
         let started = Instant::now();
         let deadline = tokio::time::Instant::from_std(started + self.shared.limits.total);
-        let result = self.follow(target, deadline).instrument(span.clone()).await;
+        let result = match self.slot() {
+            Ok(_slot) => self.follow(target, deadline).instrument(span.clone()).await,
+            Err(refused) => Err(refused),
+        };
         telemetry::finish_http(&span, self.shared.vendor, &self.method, &result, started);
         result
+    }
+
+    /// Refused at once rather than queued: a waiting caller would only wait out its deadline
+    /// behind the slow requests already holding every slot.
+    fn slot(&self) -> Result<SemaphorePermit<'a>> {
+        let shared = self.shared;
+        let slots = match self.reach {
+            Reach::Vendor => &shared.vendor_slots,
+            Reach::Untrusted => &shared.untrusted_slots,
+        };
+        slots.try_acquire().map_err(|_| {
+            Error::Unavailable(format!(
+                "{} is at its MAX_IN_FLIGHT of {} requests at once",
+                shared.vendor, shared.limits.in_flight
+            ))
+        })
     }
 
     /// The caller's headers, its credentials among them, stay with the origin they were meant for.

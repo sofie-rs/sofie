@@ -943,7 +943,7 @@ impl Payments for Stripe {
   the adapter `<MODULE>_<GATEWAY>` names (`PAYMENT_PAYMENTS=stripe`, unset
   when there is one) from its vendor's keys, `<MODULE>_<VENDOR>_*`: the
   framework's (`BASE_URL`, `HOSTS`, `PRIVATE`, `CONNECT_TIMEOUT_MS`,
-  `TIMEOUT_MS`, `MAX_RESPONSE_BYTES`, `RETRIES`, `REDIRECTS`) into its
+  `TIMEOUT_MS`, `MAX_RESPONSE_BYTES`, `RETRIES`, `REDIRECTS`, `MAX_IN_FLIGHT`) into its
   `Outgoing`, the rest into its `Settings`. Handlers take `Dep<dyn Payments>`.
   A remote contract's `Outgoing` is built the same way, from the split
   module's `<MODULE>_REMOTE_*` keys.
@@ -978,7 +978,10 @@ impl Payments for Stripe {
 - **Bounded.** Connect (5 s) and total (30 s) timeouts, a response size cap
   (4 MiB), and a circuit breaker per host and port: five failed requests in a
   row (each counted once however often it was retried; a refused one not at all)
-  refuse calls for 30 s, then one probe is let through. Retries (two, with
+  refuse calls for 30 s, then one probe is let through. At most 64 requests
+  to a vendor at once (`MAX_IN_FLIGHT`), and as many again to untrusted
+  URLs: one past it is refused as unavailable at once, not queued behind
+  requests a slow vendor holds, and counts against no circuit. Retries (two, with
   backoff) only on a failed connection or a 502/503/504, and only when the
   method is idempotent or the request carries an `IdempotencyKey`, sent as
   `Idempotency-Key`. A connection is reused while idle under 20 s. Over

@@ -137,6 +137,7 @@ impl Group for Vendor {
         optional("max_response_bytes", "MAX_RESPONSE_BYTES", Kind::Number),
         optional("retries", "RETRIES", Kind::Number),
         optional("redirects", "REDIRECTS", Kind::Number),
+        optional("max_in_flight", "MAX_IN_FLIGHT", Kind::Number),
     ];
 
     fn build(entry: &Entry<'_>) -> std::result::Result<Self, ConfigError> {
@@ -149,6 +150,7 @@ impl Group for Vendor {
             max_response_bytes: entry.read(&Self::FIELDS[5])?,
             retries: entry.read(&Self::FIELDS[6])?,
             redirects: entry.read(&Self::FIELDS[7])?,
+            max_in_flight: entry.read(&Self::FIELDS[8])?,
         })
     }
 }

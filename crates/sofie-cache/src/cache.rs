@@ -29,6 +29,8 @@ pub(crate) struct State {
     pub(crate) flights: Flights,
     pub(crate) invalidations: Invalidations,
     pending: Pending,
+    /// Tags no longer pending, for a lookup that read the store just before their drop.
+    sent: Invalidations,
     #[cfg(feature = "memory")]
     instance: String,
 }
@@ -69,6 +71,7 @@ impl Cache {
             flights: Flights::default(),
             invalidations: Invalidations::default(),
             pending: Pending::default(),
+            sent: Invalidations::default(),
             #[cfg(feature = "memory")]
             instance: sofie_core::Uuid::new_v4()
                 .map_err(|error| Error::internal("naming the cache instance", error))?
@@ -212,6 +215,7 @@ async fn drop_elsewhere(state: Arc<State>) {
             return;
         };
         let Err(error) = state.drop_elsewhere(&tags).await else {
+            state.sent.record(&tags);
             state.pending.sent();
             backoff.succeeded();
             failures = 0;
@@ -246,9 +250,13 @@ impl State {
         };
         #[cfg(feature = "memory")]
         let epoch = self.invalidations.epoch();
+        let sent = self.sent.epoch();
         let found = telemetry::call(shared.name(), Operation::Get, shared.get(key)).await?;
         telemetry::looked_up(shared.name(), found.is_some());
-        let Some(stored) = found.filter(|stored| !self.pending.any(&stored.tags)) else {
+        let dropped = |stored: &Stored| {
+            self.pending.any(&stored.tags) || self.sent.touched_since(sent, key, &stored.tags)
+        };
+        let Some(stored) = found.filter(|stored| !dropped(stored)) else {
             return Ok(None);
         };
         let value = stored.value;
@@ -382,10 +390,14 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use sofie_core::Uuid;
-    use sofie_db::ChangedRecord;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
 
-    use super::tags_of;
+    use sofie_core::Uuid;
+    use sofie_db::BoxFuture;
+    use tokio::sync::Notify;
+
+    use super::*;
 
     #[test]
     fn a_commit_that_cannot_name_its_records_drops_every_record_s_entries() {
@@ -405,5 +417,75 @@ mod tests {
                 "shop.address/*".to_owned()
             ]
         );
+    }
+
+    #[derive(Default)]
+    struct SlowToAnswer {
+        dropped: AtomicBool,
+        read: Notify,
+        resumed: Notify,
+    }
+
+    impl SharedStore for SlowToAnswer {
+        fn name(&self) -> &'static str {
+            "slow"
+        }
+
+        fn get<'a>(&'a self, _key: &'a str) -> BoxFuture<'a, Result<Option<Stored>>> {
+            Box::pin(async {
+                let held = !self.dropped.load(Ordering::SeqCst);
+                self.read.notify_one();
+                self.resumed.notified().await;
+                Ok(held.then(|| Stored {
+                    value: Arc::from("old"),
+                    tags: vec!["shelf.book".to_owned()],
+                    expires_in: Duration::from_hours(1),
+                }))
+            })
+        }
+
+        fn set<'a>(&'a self, _key: &'a str, _stored: &'a Stored) -> BoxFuture<'a, Result<()>> {
+            Box::pin(std::future::ready(Ok(())))
+        }
+
+        fn delete<'a>(&'a self, _keys: &'a [String]) -> BoxFuture<'a, Result<()>> {
+            Box::pin(std::future::ready(Ok(())))
+        }
+
+        fn drop_tagged<'a>(&'a self, _tags: &'a [String]) -> BoxFuture<'a, Result<()>> {
+            self.dropped.store(true, Ordering::SeqCst);
+            Box::pin(std::future::ready(Ok(())))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_value_read_just_before_its_drop_reached_the_store_is_neither_answered_nor_kept() {
+        let store = Arc::new(SlowToAnswer::default());
+        let state = Arc::new(State {
+            near: crate::memory::Memory::new(NEAR_ENTRIES, NEAR_BYTES),
+            shared: Some(Arc::clone(&store) as Arc<dyn SharedStore>),
+            peers: Arc::new(crate::peers::Peers::Alone),
+            flights: Flights::default(),
+            invalidations: Invalidations::default(),
+            pending: Pending::default(),
+            sent: Invalidations::default(),
+            instance: "this".to_owned(),
+        });
+        let tags = ["shelf.book".to_owned()];
+        state.forget_tagged(&tags);
+        assert!(state.pending.add(&tags));
+
+        let reading = tokio::spawn({
+            let state = Arc::clone(&state);
+            async move { state.lookup("shelf").await.unwrap() }
+        });
+        store.read.notified().await;
+        drop_elsewhere(Arc::clone(&state)).await;
+        store.resumed.notify_one();
+        let answered = reading.await.unwrap();
+        store.resumed.notify_one();
+        let kept = state.lookup("shelf").await.unwrap();
+
+        assert_eq!((answered, kept), (None, None));
     }
 }

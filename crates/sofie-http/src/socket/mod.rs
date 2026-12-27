@@ -99,8 +99,8 @@ fn opened(
     peer: SocketAddr,
 ) -> Result<Response, Box<Response>> {
     let refuse = |status, text| Box::new(answer::response(status, Some(TEXT), text));
-    let handshake =
-        frames::handshake(&request.method, &request.headers).map_err(refused_handshake)?;
+    let handshake = frames::handshake(&request.method, &request.headers)
+        .map_err(|error| Box::new(refused_handshake(error)))?;
     if is_cross_site(request, &pipeline.sessions.cookies) {
         return Err(refuse(StatusCode::FORBIDDEN, "Refused."));
     }
@@ -136,8 +136,8 @@ fn opened(
     Ok(switching)
 }
 
-fn refused_handshake(error: HandshakeError) -> Box<Response> {
-    let refused = match error {
+fn refused_handshake(error: HandshakeError) -> Response {
+    match error {
         HandshakeError::NotAnUpgrade => answer::response(
             StatusCode::BAD_REQUEST,
             Some(TEXT),
@@ -154,8 +154,7 @@ fn refused_handshake(error: HandshakeError) -> Box<Response> {
                 .insert(SEC_WEBSOCKET_VERSION, HeaderValue::from_static("13"));
             refused
         }
-    };
-    Box::new(refused)
+    }
 }
 
 fn accepted(handshake: Handshake) -> Result<Response, Box<Response>> {

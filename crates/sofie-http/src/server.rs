@@ -492,7 +492,7 @@ mod tests {
     use std::time::Duration;
 
     use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
-    use tokio::time::Instant;
+    use tokio::time::{Instant, sleep};
 
     use super::*;
 
@@ -542,6 +542,22 @@ mod tests {
 
         assert!(within_a_second_of(elapsed, 10), "{elapsed:?}");
         assert_eq!(answer, "");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_http2_preface_that_arrives_in_two_parts_opens_http2() {
+        let mut client = connected();
+        client.write_all(b"PRI * HTTP/2.0\r\n").await.unwrap();
+        sleep(Duration::from_millis(5)).await;
+        client
+            .write_all(b"\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0")
+            .await
+            .unwrap();
+
+        let mut frame = [0; 9];
+        client.read_exact(&mut frame).await.unwrap();
+
+        assert_eq!(frame[3], 4, "the server's SETTINGS come first: {frame:?}");
     }
 
     #[tokio::test(start_paused = true)]

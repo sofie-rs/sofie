@@ -71,7 +71,8 @@ impl TestRequest {
 
     pub fn header(mut self, name: &str, value: &str) -> Self {
         let name = HeaderName::try_from(name).expect("a valid header name");
-        let value = HeaderValue::try_from(value).expect("a valid header value");
+        // As bytes: a client may send what a string conversion refuses.
+        let value = HeaderValue::from_bytes(value.as_bytes()).expect("a valid header value");
         if let Some(headers) = self.request.headers_mut() {
             headers.insert(name, value);
         }

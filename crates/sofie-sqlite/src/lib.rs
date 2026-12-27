@@ -154,10 +154,10 @@ fn statement_error(connection: &Connection, sql: &str, error: rusqlite::Error) -
 
 /// Named as declared, or the expression an unnamed check tests.
 fn check_constraint(error: &rusqlite::Error) -> Option<&str> {
-    let rusqlite::Error::SqliteFailure(failure, Some(message)) = error else {
+    let rusqlite::Error::SqliteFailure(_, Some(message)) = error else {
         return None;
     };
-    if failure.extended_code != rusqlite::ffi::SQLITE_CONSTRAINT_CHECK {
+    if extended_code(error) != Some(rusqlite::ffi::SQLITE_CONSTRAINT_CHECK) {
         return None;
     }
     message.strip_prefix("CHECK constraint failed: ")
@@ -165,7 +165,7 @@ fn check_constraint(error: &rusqlite::Error) -> Option<&str> {
 
 fn extended_code(error: &rusqlite::Error) -> Option<i32> {
     match error {
-        rusqlite::Error::SqliteFailure(failure, _) => Some(failure.extended_code),
+        rusqlite::Error::SqliteFailure(failure, _) => Some(failure.extended_code.get()),
         _ => None,
     }
 }

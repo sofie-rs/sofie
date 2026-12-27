@@ -258,10 +258,7 @@ async fn whether_a_run_still_waits_is_read_from_an_index() {
         .unwrap();
 
     let detail = format!("{steps:?}");
-    assert!(
-        detail.contains("USING INDEX sofie_messages_waiting"),
-        "{detail}"
-    );
+    assert!(detail.contains("INDEX sofie_messages_waiting"), "{detail}");
 }
 
 #[tokio::test]

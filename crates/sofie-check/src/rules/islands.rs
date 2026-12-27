@@ -2,7 +2,8 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use sofie_model::{
-    AreaContribution, Island, IslandBundle, Module, ReadModel, Route, TypeName, island_bundles,
+    AreaContribution, Island, IslandBundle, Module, ReadModel, Route, TypeName, is_island_name,
+    island_bundles,
 };
 
 use super::{Finding, Rule};
@@ -12,6 +13,7 @@ pub(super) fn check_islands(modules: &[Module], screens: &Screens) -> Vec<Findin
     let bundles = island_bundles(modules);
     let mut findings = duplicate_tags(&bundles);
     for module in modules {
+        findings.extend(module.islands.iter().filter_map(check_island_name));
         for area in &module.areas {
             for route in &area.routes {
                 findings.extend(check_island_route(module, area, route));
@@ -30,6 +32,24 @@ pub(super) fn check_islands(modules: &[Module], screens: &Screens) -> Vec<Findin
         }
     }
     findings
+}
+
+/// The browser refuses to define such a tag, which stops every island after it in the bundle.
+fn check_island_name(island: &Island) -> Option<Finding> {
+    if is_island_name(&island.name) {
+        return None;
+    }
+    Some(Finding {
+        rule: Rule::Island,
+        file: island.file.clone(),
+        line: 1,
+        message: format!(
+            "`{}.svelte` names no element a browser can define: an island's file name is its \
+             tag, in lowercase with a hyphen and not one HTML reserves",
+            island.name
+        ),
+        fix: "rename the file, such as to `order-chart.svelte`".to_owned(),
+    })
 }
 
 fn check_island_route(module: &Module, area: &AreaContribution, route: &Route) -> Vec<Finding> {
@@ -312,6 +332,27 @@ mod tests {
                 .1
                 .contains("`src/areas/web/islands/note-editor.svelte`")
         );
+    }
+
+    #[test]
+    fn an_island_file_whose_name_no_element_can_have_is_found() {
+        for name in ["brand", "Note-editor", "note_editor", "font-face"] {
+            let mut module = board(&["title"], Some("NoteDraft"), true);
+            let mut shared = module.islands[0].clone();
+            shared.name = name.to_owned();
+            shared.area = None;
+            shared.file = PathBuf::from(format!("/demo/modules/board/web/{name}.svelte"));
+            module.islands.push(shared);
+
+            let findings = found(&[module]);
+
+            assert_eq!(findings.len(), 1, "{name}: {findings:?}");
+            assert_eq!(findings[0].0, Rule::Island);
+            assert!(
+                findings[0].1.contains(&format!("`{name}.svelte`")),
+                "{findings:?}"
+            );
+        }
     }
 
     #[test]

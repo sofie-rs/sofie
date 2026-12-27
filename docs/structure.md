@@ -585,8 +585,10 @@ routes.island("/editor/{page}", "page-editor", page_draft);
   types) for an app with islands; an island page's component declares
   `let { … }: ReadModel = $props();` with its loader's read model, and
   `sofie check` (`island-props`) finds another type or a field the read model
-  lacks. An island a route or screen names that no module has, or a tag
-  twice in one area's bundle, is an `island` finding.
+  lacks. An island a route or screen names that no module has, a tag twice
+  in one area's bundle, or a file whose name is no custom element's
+  (lowercase with a hyphen, such as `order-chart.svelte`) is an `island`
+  finding.
 
 ### Permissions and flags in screens
 

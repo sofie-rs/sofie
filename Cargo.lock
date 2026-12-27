@@ -90,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "board"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "sofie-framework",
 ]
@@ -163,7 +163,7 @@ dependencies = [
 
 [[package]]
 name = "clients-demo"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "notes",
  "serde_json",
@@ -550,7 +550,7 @@ dependencies = [
 
 [[package]]
 name = "islands-demo"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "board",
  "serde_json",
@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "notes"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "notes-contract",
  "sofie-framework",
@@ -727,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "notes-contract"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "sofie-framework",
 ]
@@ -758,7 +758,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "order"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "order-contract",
  "sofie-framework",
@@ -767,7 +767,7 @@ dependencies = [
 
 [[package]]
 name = "order-contract"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "sofie-framework",
  "sofie-identity",
@@ -1016,7 +1016,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "saas"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "sofie-cli",
  "sofie-content",
@@ -1097,7 +1097,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "shop"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "order",
  "order-contract",
@@ -1156,7 +1156,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-auth"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "ring",
  "sofie-core",
@@ -1164,7 +1164,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-billing"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytes",
  "http",
@@ -1187,7 +1187,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-cache"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1205,7 +1205,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-check"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "proc-macro2",
  "sofie-core",
@@ -1216,7 +1216,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-cli"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1236,7 +1236,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-client"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytes",
  "http",
@@ -1259,7 +1259,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-content"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "serde_json",
  "sofie-content",
@@ -1271,7 +1271,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-core"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "jiff",
  "ring",
@@ -1281,7 +1281,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-db"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1297,7 +1297,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-engine"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "brotli",
  "flate2",
@@ -1310,7 +1310,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-flags"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "serde_json",
  "sofie-core",
@@ -1324,7 +1324,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-framework"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "mimalloc",
  "serde",
@@ -1356,7 +1356,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-http"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "brotli",
  "bytes",
@@ -1387,7 +1387,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-identity"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "argon2",
  "ring",
@@ -1403,7 +1403,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-identity-unverified"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "serde_json",
  "sofie-framework",
@@ -1414,7 +1414,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-macros"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1423,7 +1423,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-mail"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "jiff",
  "ring",
@@ -1447,7 +1447,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-model"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "proc-macro2",
  "serde_json",
@@ -1458,7 +1458,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-notify"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "jiff",
  "ring",
@@ -1479,7 +1479,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-postgres"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytes",
  "deadpool-postgres",
@@ -1503,7 +1503,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-redis"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytes",
  "rustls",
@@ -1517,7 +1517,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-sqlite"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "rusqlite",
  "serde_json",
@@ -1529,7 +1529,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-storage"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytes",
  "http",
@@ -1547,7 +1547,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-telemetry"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytes",
  "http",
@@ -1568,7 +1568,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-tenancy"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "serde_json",
  "sofie-db",
@@ -1582,7 +1582,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-testing"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "bytes",
  "http",
@@ -1606,7 +1606,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-values"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "http",
  "jiff",
@@ -1618,7 +1618,7 @@ dependencies = [
 
 [[package]]
 name = "sofie-webhooks"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "ring",
  "serde",
@@ -1777,7 +1777,7 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "tracker"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "sofie-framework",
  "sofie-tenancy",
@@ -1787,7 +1787,7 @@ dependencies = [
 
 [[package]]
 name = "tracker-contract"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "sofie-framework",
  "sofie-identity",

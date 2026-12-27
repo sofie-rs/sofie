@@ -211,9 +211,9 @@ async fn the_database_store_is_shared_and_honours_expiry() {
     let first = Cache::start(&first_db, Store::Database).await.unwrap();
     let second = Cache::start(&second_db, Store::Database).await.unwrap();
 
-    first
-        .entry(&TITLE)
-        .expires_in(Duration::from_millis(300))
+    let title = first.entry(&TITLE);
+    title
+        .expires_in(HOUR)
         .set(&"Emma".to_owned())
         .await
         .unwrap();
@@ -222,9 +222,15 @@ async fn the_database_store_is_shared_and_honours_expiry() {
         second.entry(&TITLE).get().await.unwrap().as_deref(),
         Some("Emma")
     );
-    tokio::time::sleep(Duration::from_millis(400)).await;
-    assert_eq!(first.entry(&TITLE).get().await.unwrap(), None);
-    assert_eq!(second.entry(&TITLE).get().await.unwrap(), None);
+
+    let title = first.entry(&TITLE).expires_in(Duration::from_millis(300));
+    title.set(&"Emma".to_owned()).await.unwrap();
+
+    eventually(async || {
+        first.entry(&TITLE).get().await.unwrap().is_none()
+            && second.entry(&TITLE).get().await.unwrap().is_none()
+    })
+    .await;
 }
 
 /// Another instance holds its own copy in memory; the database's notification drops it.

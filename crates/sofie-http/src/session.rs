@@ -632,7 +632,9 @@ impl RequestSession {
                 Err(error) => return answer::failure(error, caller),
             };
         }
-        if let Err(error) = self.finish_cookies(&mut response, sessions) {
+        self.append_app_cookies(&mut response);
+        #[cfg(feature = "engine")]
+        if let Err(error) = self.append_flash(&mut response, sessions) {
             return answer::failure(error, caller);
         }
         match self.cookie(sessions, now) {
@@ -645,21 +647,23 @@ impl RequestSession {
         }
     }
 
-    /// A module's cookies and the flash, each written only once the outcome has committed.
-    fn finish_cookies(&self, response: &mut Response, sessions: &Sessions) -> Result<()> {
+    /// A module's cookies, written only once the outcome has committed.
+    fn append_app_cookies(&self, response: &mut Response) {
+        if !unpoisoned::lock(&self.changes).committed {
+            return;
+        }
+        for cookie in self.app_cookies.taken_writes() {
+            response.headers_mut().append(SET_COOKIE, cookie);
+        }
+    }
+
+    #[cfg(feature = "engine")]
+    fn append_flash(&self, response: &mut Response, sessions: &Sessions) -> Result<()> {
         let committed = unpoisoned::lock(&self.changes).committed;
-        let headers = response.headers_mut();
-        if committed {
-            for cookie in self.app_cookies.taken_writes() {
-                headers.append(SET_COOKIE, cookie);
-            }
-        }
-        #[cfg(feature = "engine")]
         if let Some(value) = self.flash.cookie_value(&sessions.keys, committed)? {
-            headers.append(SET_COOKIE, sessions.cookies.flash(&value)?);
+            let cookie = sessions.cookies.flash(&value)?;
+            response.headers_mut().append(SET_COOKIE, cookie);
         }
-        #[cfg(not(feature = "engine"))]
-        let _ = sessions;
         Ok(())
     }
 

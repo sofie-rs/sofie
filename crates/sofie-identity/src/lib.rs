@@ -37,6 +37,8 @@ mod pages;
 #[cfg(feature = "passkeys")]
 pub mod passkeys;
 mod password;
+#[cfg(feature = "password-change")]
+pub mod password_change;
 #[cfg(feature = "permissions")]
 mod permitted;
 #[cfg(feature = "permissions")]
@@ -337,6 +339,7 @@ async fn prune(
 }
 
 #[cfg(any(
+    feature = "password-change",
     feature = "session-screens",
     feature = "token-screens",
     feature = "totp",

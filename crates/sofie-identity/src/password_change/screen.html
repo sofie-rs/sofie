@@ -1,0 +1,7 @@
+<Section id="password" title={t("identity.password_change.title")}>
+  {#if data.changed}<p role="status">{t("identity.password_change.changed")}</p>{/if}
+  <p>{t("identity.password_change.intro")}</p>
+  <Form id="change-password" post="password">
+    <Submit label={t("identity.password_change.submit")} />
+  </Form>
+</Section>

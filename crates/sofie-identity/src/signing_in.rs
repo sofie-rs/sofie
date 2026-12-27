@@ -106,6 +106,7 @@ impl Outcome for SignedIn {
     feature = "oauth",
     feature = "totp",
     feature = "account-data",
+    feature = "password-change",
     feature = "session-screens",
     feature = "token-screens"
 ))]
@@ -116,6 +117,7 @@ pub(crate) struct OwnSession;
     feature = "oauth",
     feature = "totp",
     feature = "account-data",
+    feature = "password-change",
     feature = "session-screens",
     feature = "token-screens"
 ))]

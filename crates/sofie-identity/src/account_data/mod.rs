@@ -202,7 +202,7 @@ async fn close<A: MemberArea>(
     let mut records: Vec<Box<dyn Closable>> = Vec::new();
     #[cfg(feature = "account-links")]
     records.push(Box::new(
-        crate::account_link::closing(&read, id, unscoped.0.clock().now()).await?,
+        crate::account_link::retiring(&read, id, unscoped.0.clock().now()).await?,
     ));
     #[cfg(feature = "sessions")]
     records.push(Box::new(

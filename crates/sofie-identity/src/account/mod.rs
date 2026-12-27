@@ -24,6 +24,7 @@ pub struct Account {
 
 impl Account {
     #[cfg(any(
+        feature = "password-change",
         feature = "links",
         feature = "totp",
         feature = "passkeys",
@@ -34,6 +35,7 @@ impl Account {
     ))]
     #[cfg_attr(
         not(any(
+            feature = "password-change",
             feature = "password-reset",
             feature = "email-verification",
             feature = "sign-in-links",

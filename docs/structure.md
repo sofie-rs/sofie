@@ -2739,7 +2739,10 @@ signed in, so the proved code goes there; a JSON caller gets 204, or
 `{ "location", "second_factor": true }`.
 
 A member's own screens, each mounted for a member area with `sofie new
-account-screen AREA SCREEN`: `sessions::routes`, `two_factor::routes` (set up
+account-screen AREA SCREEN`: `sessions::routes`, `password_change::routes`
+(`password-change`: given the current password, held to the sign-in lock and
+ten tries a minute; ends every other session, revokes the access tokens and
+uses up unused links, as a reset does), `two_factor::routes` (set up
 and confirmed only by a session signed in within the last ten minutes, so `totp`
 records sessions; the key sealed with the app's keys and sealed again with the current one on each use,
 key and recovery codes shown until confirmed, and only to such a session (the setup screen shows the
@@ -2769,7 +2772,7 @@ impersonator's own session if still live (`Session::resume`: same id, first sign
 no recent sign-in is faked), else signs out. sofie-http's `SessionRecord::Live` carries `impersonator`, the account
 signed in as the session's account, if any, and every request made in such a session is logged at
 info with `impersonation.account` and `impersonation.impersonator` (account ids only). The
-impersonated session adds or removes no passkey,
+impersonated session changes no password, adds or removes no passkey,
 OAuth connection or second factor, sees no factor being set up, ends no
 session, revokes no token, exports nothing and closes no account (a `Rule`
 refusal), so nothing it does outlasts it. Removing the impersonator's

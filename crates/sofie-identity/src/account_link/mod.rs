@@ -75,8 +75,12 @@ impl AccountLink {
         self.expires_at
     }
 
-    #[cfg(any(feature = "password-reset", feature = "account-data"))]
-    pub(crate) fn retire(&mut self, now: Instant) {
+    #[cfg(any(
+        feature = "password-reset",
+        feature = "password-change",
+        feature = "account-data"
+    ))]
+    fn retire(&mut self, now: Instant) {
         self.used_at = Some(now);
     }
 }
@@ -159,9 +163,14 @@ pub(crate) async fn prune(prune: &sofie::db::Prune, clock: &Clock) -> Result<()>
         .map(drop)
 }
 
-/// Used up, so no link mailed before the account closed opens it again.
-#[cfg(feature = "account-data")]
-pub(crate) async fn closing(
+/// The account's unused links used up, so none mailed before its password changed or it closed
+/// opens it again.
+#[cfg(any(
+    feature = "password-reset",
+    feature = "password-change",
+    feature = "account-data"
+))]
+pub(crate) async fn retiring(
     read: &Read,
     account: AccountId,
     now: Instant,

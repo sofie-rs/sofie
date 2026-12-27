@@ -113,6 +113,10 @@ async fn started() -> TestApp {
                     "sofie_identity",
                     sofie_identity::two_factor::routes::<Member>,
                 )
+                .area::<Member>(
+                    "sofie_identity",
+                    sofie_identity::password_change::routes::<Member>,
+                )
                 .area::<Console>(
                     "sofie_identity",
                     sofie_identity::two_factor::routes::<Console>,
@@ -478,6 +482,10 @@ async fn an_impersonation_changes_no_way_of_signing_in_and_closes_nothing() {
             json!({ "provider": "google" }),
         ),
         (format!("/account/connections/{unknown}/remove"), json!({})),
+        (
+            "/account/password".to_owned(),
+            json!({ "current_password": support::PASSWORD, "new_password": "a brand new passphrase" }),
+        ),
         ("/account/two-factor/start".to_owned(), json!({})),
         (
             "/account/two-factor/confirm".to_owned(),

@@ -3,7 +3,7 @@ use sofie::prelude::*;
 
 use super::{Mailed, link_routes};
 use crate::account::{Account, Distrusted};
-use crate::account_link::{AccountLink, LinkPurpose};
+use crate::account_link::{AccountLink, LinkPurpose, retiring};
 use crate::{MemberArea, Password, PasswordHash};
 
 struct Reset;
@@ -60,16 +60,8 @@ async fn reset_password(
     let mut account = Account::stored(&read, link.account()).await?;
     let distrusted = account.prove_email(&read, now).await?;
     account.change_password(PasswordHash::new(&chosen.new_password).await?);
-    let mut others = AccountLink::query()
-        .where_(AccountLink::ACCOUNT.eq(link.account()))
-        .where_(AccountLink::USED_AT.is_null())
-        .where_(AccountLink::EXPIRES_AT.gt(now))
-        .all(&read)
-        .await?;
+    let mut others = retiring(&read, link.account(), now).await?;
     others.retain(|other| other.id() != link.id());
-    for other in &mut others {
-        other.retire(now);
-    }
     others.push(link);
     let signed_out = match distrusted {
         Some(_) => None,

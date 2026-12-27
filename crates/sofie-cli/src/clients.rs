@@ -336,6 +336,7 @@ mod tests {
             "src/impersonation/screen.html",
             "src/oauth/connections.html",
             "src/passkeys/screen.html",
+            "src/password_change/screen.html",
             "src/permitted/screens/flags.html",
             "src/permitted/screens/settings.html",
             "src/permitted/screens/shield.html",

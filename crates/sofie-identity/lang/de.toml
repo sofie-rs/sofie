@@ -1,6 +1,7 @@
 [label]
 email = "E-Mail"
 password = "Passwort"
+current_password = "Aktuelles Passwort"
 new_password = "Neues Passwort"
 
 [identity.action]
@@ -108,6 +109,12 @@ title = "Passkeys"
 intro = "Ein Passkey meldet Sie mit der Sperre Ihres Geräts statt mit einem Passwort an."
 remove = "Entfernen"
 add = "Passkey hinzufügen"
+
+[identity.password_change]
+title = "Passwort ändern"
+intro = "Beim Ändern werden Sie überall sonst abgemeldet und Ihre Zugriffstoken widerrufen."
+changed = "Ihr Passwort wurde geändert."
+submit = "Passwort ändern"
 
 [identity.two_factor]
 title = "Zweistufige Anmeldung"

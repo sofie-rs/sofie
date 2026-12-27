@@ -59,6 +59,8 @@ fn app() -> App {
             sofie_identity::sessions::routes(routes);
             #[cfg(feature = "sessions")]
             sofie_identity::sessions::language_routes(routes);
+            #[cfg(feature = "password-change")]
+            sofie_identity::password_change::routes(routes);
             #[cfg(feature = "totp")]
             sofie_identity::two_factor::routes(routes);
             #[cfg(feature = "passkeys")]
@@ -74,9 +76,10 @@ fn app() -> App {
 }
 
 /// A member's own screens, mounted where members sign in rather than in a `Permitted` area.
-const MEMBER_MOUNTS: [&str; 7] = [
+const MEMBER_MOUNTS: [&str; 8] = [
     "sessions::routes",
     "sessions::language_routes",
+    "password_change::routes",
     "two_factor::routes",
     "passkeys::routes",
     "oauth::routes",

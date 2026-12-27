@@ -106,6 +106,12 @@ intro = "A passkey signs you in with your device's lock instead of a password."
 remove = "Remove"
 add = "Add a passkey"
 
+[identity.password_change]
+title = "Change your password"
+intro = "Changing it signs you out everywhere else and revokes your access tokens."
+changed = "Your password is changed."
+submit = "Change the password"
+
 [identity.two_factor]
 title = "Two-step sign-in"
 enabled = "Signing in asks for a code from your authenticator app after the password. Give a code to turn it off."

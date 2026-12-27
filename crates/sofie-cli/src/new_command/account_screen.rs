@@ -13,6 +13,7 @@ use crate::source_edits::{add_import, read};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountScreen {
     Sessions,
+    Password,
     TwoFactor,
     Passkeys,
     Connections,
@@ -20,8 +21,9 @@ pub enum AccountScreen {
 }
 
 impl AccountScreen {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Sessions,
+        Self::Password,
         Self::TwoFactor,
         Self::Passkeys,
         Self::Connections,
@@ -38,6 +40,7 @@ impl AccountScreen {
     fn parts(self) -> (&'static str, &'static str, &'static str) {
         match self {
             Self::Sessions => ("sessions", "session-screens", "sessions"),
+            Self::Password => ("password", "password-change", "password_change"),
             Self::TwoFactor => ("two-factor", "totp", "two_factor"),
             Self::Passkeys => ("passkeys", "passkeys", "passkeys"),
             Self::Connections => ("connections", "oauth", "oauth"),

@@ -1,6 +1,7 @@
 [label]
 email = "E-posta"
 password = "Parola"
+current_password = "Şu anki parola"
 new_password = "Yeni parola"
 
 [identity.action]
@@ -108,6 +109,12 @@ title = "Geçiş anahtarları"
 intro = "Geçiş anahtarı, parola yerine cihazınızın kilidiyle giriş yapmanızı sağlar."
 remove = "Kaldır"
 add = "Geçiş anahtarı ekle"
+
+[identity.password_change]
+title = "Parolanızı değiştirin"
+intro = "Değiştirdiğinizde diğer her yerde oturumunuz kapanır ve erişim jetonlarınız iptal edilir."
+changed = "Parolanız değiştirildi."
+submit = "Parolayı değiştir"
 
 [identity.two_factor]
 title = "İki adımlı giriş"

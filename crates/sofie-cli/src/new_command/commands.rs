@@ -355,8 +355,8 @@ pub const NEW_COMMANDS: &[NewCommand] = &[
         name: "account-screen",
         tool: "new_account_screen",
         description: "`sofie new account-screen`: mounts one of sofie-identity's screens of a \
-                      member's own account (`sessions`, `two-factor`, `passkeys`, `connections`, \
-                      `account-data`) for a member area in the app's `app`, and turns its feature \
+                      member's own account (`sessions`, `password`, `two-factor`, `passkeys`, \
+                      `connections`, `account-data`) for a member area in the app's `app`, and turns its feature \
                       on in the app's `sofie-identity` dependency. `connections` also needs \
                       `sofie_identity::oauth::install` at boot. Then `sofie gen` and `sofie check`.",
         arguments: &[
@@ -368,7 +368,7 @@ pub const NEW_COMMANDS: &[NewCommand] = &[
             required(
                 "screen",
                 "SCREEN",
-                "`sessions`, `two-factor`, `passkeys`, `connections` or `account-data`.",
+                "`sessions`, `password`, `two-factor`, `passkeys`, `connections` or `account-data`.",
             ),
         ],
         build: |values| {

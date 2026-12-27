@@ -241,6 +241,7 @@ mod tests {
                 "list_sessions",
                 "list_settings",
                 "list_tokens",
+                "password_page",
                 "two_factor_page",
             ]
         );

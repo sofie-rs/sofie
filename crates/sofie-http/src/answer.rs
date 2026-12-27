@@ -62,7 +62,8 @@ pub(crate) fn response(
 }
 
 pub(crate) fn redirect(kind: Redirect, location: &str) -> Result<Response> {
-    let location = HeaderValue::from_str(location)
+    let location = percent::encode(location, |byte| byte.is_ascii());
+    let location = HeaderValue::from_str(&location)
         .map_err(|error| Error::internal("building the redirect", error))?;
     let (status, header) = match kind {
         Redirect::SeeOther => (StatusCode::SEE_OTHER, LOCATION),
@@ -555,6 +556,21 @@ mod tests {
         json_body(&Reply::Json(large)).unwrap();
 
         assert!(json_starting_capacity() <= JSON_CAPACITY_LIMIT);
+    }
+
+    #[test]
+    fn a_redirect_percent_encodes_what_a_url_cannot_carry() {
+        let location = |to| {
+            let response = super::redirect(super::Redirect::SeeOther, to).unwrap();
+            response.headers()["location"].to_str().unwrap().to_owned()
+        };
+
+        assert_eq!(
+            location("/ürünler?ad=çay"),
+            "/%C3%BCr%C3%BCnler?ad=%C3%A7ay"
+        );
+        assert_eq!(location("/a%20b?c=1&d=2#e"), "/a%20b?c=1&d=2#e");
+        assert!(super::redirect(super::Redirect::SeeOther, "/a\r\nb").is_err());
     }
 
     #[test]

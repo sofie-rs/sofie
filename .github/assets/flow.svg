@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 354" width="880" height="354" role="img" aria-labelledby="title description">
+<title id="title">How Sofie works</title>
+<desc id="description">You write aggregates, actions and queries, screens and routes. sofie gen and sofie check read them, and Sofie derives pages and a JSON API, forms with validation and CSRF, migration checks, events and jobs, and docs, OpenAPI, TypeScript, traces, metrics and MCP.</desc>
+<rect width="880" height="354" rx="12" fill="#09090B"/>
+<text x="32" y="40" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#f0efec" >You write</text>
+<text x="568" y="40" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="15" font-weight="600" fill="#f0efec" >Sofie derives</text>
+<rect x="32" y="58" width="240" height="264" rx="8" fill="#121619" stroke="#252c30" />
+<rect x="568" y="58" width="280" height="264" rx="8" fill="#121619" stroke="#252c30" />
+<rect x="352" y="140" width="136" height="100" rx="8" fill="#121619" stroke="#2dd6d0" />
+<text x="50" y="86" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14.5" font-weight="600" fill="#f0efec" >Aggregates</text>
+<text x="50" y="106" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#8f9896" >records and rules</text>
+<text x="586" y="86" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14.5" font-weight="600" fill="#f0efec" >HTML pages and a JSON API</text>
+<text x="586" y="106" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#8f9896" >on the same URL</text>
+<path d="M32 124H272" fill="none" stroke="#252c30" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M568 124H848" fill="none" stroke="#252c30" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="50" y="152" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14.5" font-weight="600" fill="#f0efec" >Actions and queries</text>
+<text x="50" y="172" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#8f9896" >plain async functions</text>
+<text x="586" y="152" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14.5" font-weight="600" fill="#f0efec" >Forms, validation, CSRF</text>
+<text x="586" y="172" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#8f9896" >owner scoping, permissions</text>
+<path d="M32 190H272" fill="none" stroke="#252c30" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M568 190H848" fill="none" stroke="#252c30" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="50" y="218" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14.5" font-weight="600" fill="#f0efec" >Screens</text>
+<text x="50" y="238" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#8f9896" >one template format</text>
+<text x="586" y="218" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14.5" font-weight="600" fill="#f0efec" >Migration checks, events, jobs</text>
+<text x="586" y="238" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#8f9896" >on the one database</text>
+<path d="M32 256H272" fill="none" stroke="#252c30" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M568 256H848" fill="none" stroke="#252c30" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="50" y="284" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14.5" font-weight="600" fill="#f0efec" >Routes</text>
+<text x="50" y="304" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#8f9896" >one line each</text>
+<text x="586" y="284" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="14.5" font-weight="600" fill="#f0efec" >Docs, OpenAPI, TypeScript</text>
+<text x="586" y="304" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#8f9896" >traces, metrics, MCP</text>
+<text x="420" y="185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="500" fill="#f0efec" text-anchor="middle">sofie gen</text>
+<text x="420" y="211" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="500" fill="#f0efec" text-anchor="middle">sofie check</text>
+<path d="M284 190H340M333 183l7 7-7 7" fill="none" stroke="#2dd6d0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M500 190H556M549 183l7 7-7 7" fill="none" stroke="#2dd6d0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

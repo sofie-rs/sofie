@@ -45,8 +45,8 @@ const LEASE: Duration = Duration::from_mins(5);
 const JOB_TIMEOUT: Duration = Duration::from_mins(4);
 /// A message no worker here handles may be a newer version's, queued during a rolling deploy.
 const UNHEARD_KEPT_FOR: Duration = Duration::from_hours(1);
-/// Loco's default worker count, so both frameworks start a job queue the same way.
-const DEFAULT_IN_FLIGHT: usize = 2;
+/// Jobs mostly wait on the database or a vendor, so a few more than the cores keep a queue moving.
+const DEFAULT_IN_FLIGHT: usize = 16;
 
 /// Any number of workers can share a database; each message is handled by one.
 pub struct Worker {

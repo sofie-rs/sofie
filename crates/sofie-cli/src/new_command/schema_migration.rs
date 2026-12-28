@@ -348,7 +348,7 @@ fn is_present(table: &str, index: &DeclaredIndex, schema: &MigratedSchema) -> bo
     let columns: Vec<&str> = index.columns.iter().map(String::as_str).collect();
     match (index.unique, columns.as_slice()) {
         (true, _) => schema.is_unique_over(table, &columns),
-        (false, [column]) => schema.is_indexed(table, column),
+        (false, [column] | [column, "id"]) => schema.is_indexed(table, column),
         (false, _) => schema.has_index(&format!("{table}_{}", index.suffix)),
     }
 }

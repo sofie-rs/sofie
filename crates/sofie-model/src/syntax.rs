@@ -85,9 +85,12 @@ pub(crate) fn is_public(visibility: &Visibility) -> bool {
 }
 
 pub(crate) fn read_file(file: &Path) -> Result<syn::File, ModelError> {
-    let text = fs::read_to_string(file)
-        .map_err(|error| ModelError::in_file(file, format!("cannot read the file: {error}")))?;
-    parse_tokens(file, tokenize(file, &text)?)
+    parse_tokens(file, tokenize(file, &read_text(file)?)?)
+}
+
+pub(crate) fn read_text(file: &Path) -> Result<String, ModelError> {
+    fs::read_to_string(file)
+        .map_err(|error| ModelError::in_file(file, format!("cannot read the file: {error}")))
 }
 
 /// An editor's byte order mark is not Rust, but the compiler skips it.

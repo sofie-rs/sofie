@@ -202,6 +202,8 @@ mod tests {
             principal_path: Vec::new(),
             implements_member_area: false,
             opens_sign_up: false,
+            home: None,
+            mounts: Vec::new(),
             file: PathBuf::from("src/areas/docs.rs"),
             line: 1,
         };

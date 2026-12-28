@@ -1,7 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use sofie_model::naming::{WEB_AREA, file_stem, relative_path, screen_key};
-use sofie_model::{App, AreaContribution, KnownArea, Module, ScreenOverride};
+use sofie_model::naming::{
+    IDENTITY_PACKAGE, WEB_AREA, file_stem, pascal_case, relative_path, screen_key,
+};
+use sofie_model::{
+    App, AreaContribution, AreaDefinition, AreaMount, KnownArea, Module, ScreenOverride,
+};
 
 use super::{Finding, Rule};
 
@@ -13,6 +17,14 @@ pub(super) fn check_wiring(app: &App) -> Vec<Finding> {
             .iter()
             .filter_map(|area| member_area_contract_missing(app, area)),
     );
+    for definition in app.modules.iter().flat_map(|module| &module.defined_areas) {
+        findings.extend(
+            definition
+                .mounts
+                .iter()
+                .filter_map(|mount| unknown_mount(app, definition, mount)),
+        );
+    }
     for module in &app.modules {
         if !app.depends_on(&module.krate.package) {
             findings.push(missing_module_dependency(app, module));
@@ -78,19 +90,22 @@ fn unknown_area(areas: &[KnownArea], area: &AreaContribution) -> Option<Finding>
         line: 1,
         message: format!("no area is named `{}`", area.area),
         fix: format!(
-            "define it in a contract crate, `impl Area for <Type>` with `const NAME: \
-             &'static str = \"{}\";`, or move the routes to an area that exists: {}",
-            area.area,
+            "define it in a contract crate, `#[sofie::area(principal = …)]` on `pub struct {};`, \
+             or move the routes to an area that exists: {}",
+            pascal_case(&area.area),
             names.join(", ")
         ),
     })
 }
 
-/// The wiring names every member area of every contract, whether or not a module routes in it.
+/// The wiring names every member area of every contract, whether or not a module routes in it,
+/// and every area mounting routes.
 fn member_area_contract_missing(app: &App, area: &KnownArea) -> Option<Finding> {
     let contract = area.contract?;
     let definition = area.definition?;
-    if app.identity.is_none() || !definition.is_member_area() || app.depends_on(contract) {
+    let named = app.identity.is_some() && definition.is_member_area();
+    let unnamed = !named && definition.mounts.is_empty();
+    if unnamed || app.depends_on(contract) {
         return None;
     }
     Some(Finding {
@@ -99,11 +114,83 @@ fn member_area_contract_missing(app: &App, area: &KnownArea) -> Option<Finding> 
         line: definition.line,
         message: format!(
             "the app does not depend on `{contract}`, which defines area `{}`, so its wiring \
-             cannot name the area sofie-identity signs members in at",
+             cannot name the area where it mounts its routes",
             area.name
         ),
         fix: format!("add `{contract}` to the app's [dependencies]"),
     })
+}
+
+/// The build refuses these too, but in the generated wiring rather than where they are written.
+fn unknown_mount(app: &App, area: &AreaDefinition, mount: &AreaMount) -> Option<Finding> {
+    let (crate_name, function) = mount.function.split_first()?;
+    let written = mount.function.join("::");
+    let found = |rule, message, fix| {
+        Some(Finding {
+            rule,
+            file: area.file.clone(),
+            line: area.line,
+            message,
+            fix,
+        })
+    };
+    let is_dependency = app
+        .app
+        .dependencies
+        .iter()
+        .any(|dependency| dependency.crate_name == *crate_name);
+    if !is_dependency {
+        return found(
+            Rule::AppDependency,
+            format!(
+                "area `{}` mounts `{written}`, but the app does not depend on `{crate_name}`",
+                area.name
+            ),
+            format!("add the package of `{crate_name}` to the app's [dependencies]"),
+        );
+    }
+    let known = route_functions(app, crate_name)?;
+    if known.contains(&function.join("::").as_str()) {
+        return None;
+    }
+    let known: Vec<String> = known.iter().map(|name| format!("`{name}`")).collect();
+    found(
+        Rule::AreaDefinition,
+        format!(
+            "area `{}` mounts `{written}`, which is no route function of {crate_name} with the \
+             features the app turns on",
+            area.name
+        ),
+        format!(
+            "turn on the feature that brings it, or mount one of these: {}",
+            if known.is_empty() {
+                "there are none".to_owned()
+            } else {
+                known.join(", ")
+            }
+        ),
+    )
+}
+
+/// Those of a framework package, whose routes the model lists; none for any other crate.
+fn route_functions<'app>(app: &'app App, crate_name: &str) -> Option<Vec<&'app str>> {
+    let identity = app
+        .identity
+        .as_ref()
+        .filter(|_| crate_name == sofie_model::naming::crate_name(IDENTITY_PACKAGE));
+    let routes = match identity {
+        Some(identity) => &identity.routes,
+        None => {
+            &app.packages
+                .iter()
+                .find(|package| package.crate_name == crate_name)?
+                .routes
+        }
+    };
+    let mut functions: Vec<&str> = routes.iter().map(|route| route.mount.as_str()).collect();
+    functions.sort_unstable();
+    functions.dedup();
+    Some(functions)
 }
 
 fn unknown_override(

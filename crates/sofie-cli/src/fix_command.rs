@@ -7,14 +7,14 @@ use sofie_model::naming::relative_path;
 use sofie_model::{App, Crate, Module};
 
 use crate::check_command::check_app;
-use crate::gen_command::{GenError, io_error, regenerate};
+use crate::gen_command::{GenError, io_error, read_existing, regenerate};
 use crate::new_command::edits::with_feature_on;
 use crate::new_command::task::tasks_wiring;
 use crate::rustfmt::format_rust;
 use crate::source_edits::{
     add_dependency, append_lines, declare_module, read, with_dependency_line, write,
 };
-use crate::wiring::{crossing_traits, entry_point_edits, exposed_aggregates};
+use crate::wiring::{crossing_traits, entry_point_edits, exposed_aggregates, render_area_modules};
 
 pub struct FixReport {
     pub applied: Vec<String>,
@@ -127,6 +127,7 @@ pub(crate) fn wire_generated_code(app: &App) -> Result<Vec<(PathBuf, String)>, G
     let mut applied = Vec::new();
     for module in &app.modules {
         applied.extend(export_generated(app, module)?);
+        applied.extend(declare_areas(app, module)?);
     }
     for module in &app.modules {
         // The derive writes an aggregate's default factory only with `factories` on in the
@@ -173,6 +174,20 @@ pub(crate) fn wire_generated_code(app: &App) -> Result<Vec<(PathBuf, String)>, G
         }
     }
     Ok(applied)
+}
+
+/// Before anything is rendered: the model reads only the files `mod` declarations reach.
+fn declare_areas(app: &App, module: &Module) -> Result<Option<(PathBuf, String)>, GenError> {
+    let Some((file, text)) = render_area_modules(module) else {
+        return Ok(None);
+    };
+    let text = format_rust(&text, &file).map_err(GenError::Rustfmt)?;
+    if read_existing(&file)?.as_deref() == Some(text.as_str()) {
+        return Ok(None);
+    }
+    write(&file, text)?;
+    let change = format!("declared the area files in {}", shown(app, &file));
+    Ok(Some((file, change)))
 }
 
 fn export_generated(app: &App, module: &Module) -> Result<Vec<(PathBuf, String)>, GenError> {
@@ -272,9 +287,14 @@ fn wired_crates(app: &App) -> Vec<(&str, &Path)> {
 
 fn wiring_names_contract(app: &App, module: &Module) -> bool {
     let signs_members_in = app.identity.is_some() && !module.defined_areas.is_empty();
+    let mounts_routes = module
+        .defined_areas
+        .iter()
+        .any(|area| !area.mounts.is_empty());
     let serves_traits = app.split.serves.contains(&module.krate.crate_name)
         && crossing_traits(&module.contract_traits).next().is_some();
     signs_members_in
+        || mounts_routes
         || serves_traits
         || !module.implementations.is_empty()
         || exposed_aggregates(module).next().is_some()

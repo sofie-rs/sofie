@@ -45,7 +45,8 @@ pub(crate) const MIGRATIONS: Migrations = Migrations::new(
             "0026_feed_actor.sql",
             "0027_module_role_names.sql",
             "0028_module_role_name_length.sql",
-            "0029_legacy_roles_of_keyword_modules.sql"
+            "0029_legacy_roles_of_keyword_modules.sql",
+            "0030_claim_messages.sql"
         ]
     ),
 )
@@ -63,8 +64,7 @@ pub(crate) const MIGRATIONS: Migrations = Migrations::new(
 pub(crate) const LISTEN: &str = "LISTEN sofie_messages";
 
 // `attempts` doubles as the lease's fencing token: every later write names
-// the value this claim set. `ARRAY(…)` runs the locking subquery once, where
-// `IN (…)` may run it again and claim past the limit.
+// the value this claim set.
 pub(crate) const MESSAGES: MessageSql = MessageSql {
     insert: "INSERT INTO sofie.messages
     (id, kind, name, payload, available_at, traceparent, actor, actor_area)
@@ -82,19 +82,8 @@ FROM jsonb_to_recordset($1::jsonb)
     AS event (id uuid, payload jsonb, traceparent text, actor uuid, actor_area text)
 JOIN jsonb_to_recordset($2::jsonb) AS job (id uuid, name text, event uuid) ON job.event = event.id
 ON CONFLICT (event_id, name) DO NOTHING",
-    claim: "UPDATE sofie.messages
-SET claimed_until = now() + $1::bigint * interval '1 millisecond', attempts = attempts + 1
-WHERE id = ANY(ARRAY(
-    SELECT id FROM sofie.messages
-    WHERE dead_at IS NULL
-        AND available_at <= $2
-        AND (claimed_until IS NULL OR claimed_until <= now())
-        AND (($4::jsonb -> kind) ? name OR available_at <= $5)
-    ORDER BY available_at
-    LIMIT $3
-    FOR UPDATE SKIP LOCKED
-))
-RETURNING id, kind, name, payload, attempts, traceparent, available_at, actor, actor_area",
+    claim: "SELECT id, kind, name, payload, attempts, traceparent, available_at, actor, actor_area
+FROM sofie.claim_messages($1, $2, $3, $4, $5)",
     renew: "UPDATE sofie.messages
 SET claimed_until = now() + $3::bigint * interval '1 millisecond'
 WHERE id = $1 AND attempts = $2 AND dead_at IS NULL",

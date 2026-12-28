@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use syn::ext::IdentExt;
 
+use crate::area_modules::read_area_modules;
 use crate::config::read_config;
 use crate::gateways::gateways;
 use crate::identity::IDENTITY_CRATE;
@@ -22,8 +23,9 @@ use crate::sources::{ConditionalWiring, module_tree};
 use crate::syntax::{parsed_or_read, public_uses};
 use crate::targets::target_sources;
 use crate::{
-    App, AreaContribution, AreaDefinition, ContractTrait, Crate, EventDeclaration, Identity,
-    MenuFile, ModelError, Module, RemoteModule, RoutedPackage, ScreenOverride, Source, Split,
+    App, AreaContribution, AreaDefinition, AreaModules, ContractTrait, Crate, EventDeclaration,
+    Identity, MenuFile, ModelError, Module, RemoteModule, RouteMount, RoutedPackage,
+    ScreenOverride, Source, Split,
 };
 
 pub fn load(root: &Path) -> Result<App, ModelError> {
@@ -32,16 +34,25 @@ pub fn load(root: &Path) -> Result<App, ModelError> {
     let packages = Packages::read(&app_manifest)?;
     let app_package = packages.at(&app_manifest)?;
     let split = read_split(app_package, &packages, &app_manifest)?;
-    let app = read_crate(app_package, &app_directory, ConditionalWiring::Refused)?;
+    let mut app = read_crate(app_package, &app_directory, ConditionalWiring::Refused)?;
     let framework_features = framework_features(&app.krate, &app_manifest)?;
     let modules = module_dirs(&root.join("modules"))?
         .iter()
         .map(|directory| read_module(directory, &packages))
         .collect::<Result<Vec<Module>, _>>()?;
     refuse_second_plans(&modules)?;
-    let identity = read_identity(&app, &packages)?;
+    // The generated wiring repeats what the areas say, as of the last `sofie gen`.
+    app.syntax.remove(&app.krate.wiring_file());
+    let mounts = AppMounts {
+        code: &app.syntax,
+        areas: modules
+            .iter()
+            .flat_map(|module| &module.defined_areas)
+            .collect(),
+    };
+    let identity = read_identity(&app.krate, &mounts, &packages)?;
     let package_events = read_package_events(&app.krate, &modules, &packages)?;
-    let routed = read_routed_packages(&app, &packages)?;
+    let routed = read_routed_packages(&app.krate, &mounts, &packages)?;
     let app = App {
         root: root.to_path_buf(),
         app: app.krate,
@@ -221,7 +232,8 @@ fn read_module(directory: &Path, packages: &Packages) -> Result<Module, ModelErr
         .filter(|aggregate| aggregate.soft_deletes())
         .map(|aggregate| snake_case(&aggregate.name))
         .collect();
-    let areas = area_contributions(&tree, &deletable)?;
+    let area_modules = read_area_modules(directory, &tree.syntax)?;
+    let areas = area_contributions(&tree, &deletable, area_modules.as_ref())?;
     let contract_name = contract
         .krate
         .as_ref()
@@ -269,6 +281,7 @@ fn read_module(directory: &Path, packages: &Packages) -> Result<Module, ModelErr
         migrations,
         sqlite_migrations: files_with_extension(&directory.join("migrations/sqlite"), "sql")?,
         areas,
+        area_modules,
         unrouted_areas: unrouted_areas(directory)?,
         listeners: tree.found.listeners,
         schedules: tree.found.schedules,
@@ -322,6 +335,13 @@ fn read_contract(directory: &Path, packages: &Packages) -> Result<Contract, Mode
             area.implements_member_area = name.is_some_and(|name| member_areas.contains(name));
             area.opens_sign_up = name.is_some_and(|name| sign_up_areas.contains(name));
             area.type_path.insert(0, contract.crate_name.clone());
+            for mount in &mut area.mounts {
+                for path in std::iter::once(&mut mount.function).chain(&mut mount.areas) {
+                    if let Some(first) = path.first_mut().filter(|first| *first == "crate") {
+                        first.clone_from(&contract.crate_name);
+                    }
+                }
+            }
             area
         })
         .collect();
@@ -353,12 +373,36 @@ fn gen_exports(root: &syn::File) -> Vec<String> {
         .collect()
 }
 
+/// Where the app says which package routes its areas serve.
+struct AppMounts<'app> {
+    code: &'app BTreeMap<PathBuf, syn::File>,
+    areas: Vec<&'app AreaDefinition>,
+}
+
+impl AppMounts<'_> {
+    fn of(&self, crate_name: &str) -> Vec<RouteMount> {
+        let mut mounts = read_mounts(self.code, crate_name);
+        for area in &self.areas {
+            for mount in area.mounts_from(crate_name) {
+                if !mounts.contains(&mount) {
+                    mounts.push(mount);
+                }
+            }
+        }
+        mounts
+    }
+}
+
 /// Read from the crate itself so no list of identity's screens is kept beside it.
-fn read_identity(app: &CrateTree, packages: &Packages) -> Result<Option<Identity>, ModelError> {
-    if !app.krate.depends_on(IDENTITY_PACKAGE) {
+fn read_identity(
+    app: &Crate,
+    mounts: &AppMounts,
+    packages: &Packages,
+) -> Result<Option<Identity>, ModelError> {
+    if !app.depends_on(IDENTITY_PACKAGE) {
         return Ok(None);
     }
-    let identity = listed_dependency(&app.krate, packages, IDENTITY_PACKAGE)?;
+    let identity = listed_dependency(app, packages, IDENTITY_PACKAGE)?;
     let screens = files_with_extension(&identity.directory.join("src").join("screens"), "html")?
         .iter()
         .map(|file| {
@@ -374,24 +418,25 @@ fn read_identity(app: &CrateTree, packages: &Packages) -> Result<Option<Identity
         directory: identity.directory.clone(),
         screens,
         routes: read_route_tables(&identity.directory, &features)?,
-        mounts: read_mounts(&app.syntax, IDENTITY_CRATE),
+        mounts: mounts.of(IDENTITY_CRATE),
         shipped: crate::shipped::read_shipped(&identity.directory)?,
         features,
     }))
 }
 
-/// Mounted by the app's code, or by the package's `Module` itself.
+/// Mounted by the app's code, by an area's attribute, or by the package's `Module` itself.
 fn read_routed_packages(
-    app: &CrateTree,
+    app: &Crate,
+    mounts: &AppMounts,
     packages: &Packages,
 ) -> Result<Vec<RoutedPackage>, ModelError> {
     let mut routed = Vec::new();
     for package in [TENANCY_PACKAGE, CONTENT_PACKAGE, WEBHOOKS_PACKAGE] {
-        if !app.krate.depends_on(package) {
+        if !app.depends_on(package) {
             continue;
         }
-        let found = listed_dependency(&app.krate, packages, package)?;
-        let mut mounts = read_mounts(&app.syntax, &found.crate_name);
+        let found = listed_dependency(app, packages, package)?;
+        let mut mounts = mounts.of(&found.crate_name);
         for mount in read_module_mounts(&found.directory)? {
             if !mounts.contains(&mount) {
                 mounts.push(mount);
@@ -474,6 +519,7 @@ fn unrouted_areas(directory: &Path) -> Result<Vec<PathBuf>, ModelError> {
 fn area_contributions(
     tree: &CrateTree,
     deletable: &[String],
+    generated: Option<&AreaModules>,
 ) -> Result<Vec<AreaContribution>, ModelError> {
     let areas_dir = tree.krate.path.join("src").join("areas");
     let mut contributions = Vec::new();
@@ -500,13 +546,13 @@ fn area_contributions(
             deletable,
         )?;
         contributions.push(AreaContribution {
-            declared: tree.syntax.contains_key(&routes_file),
+            declared: is_declared(tree, generated, &routes_file),
             routes,
             area,
             routes_file,
             screens: files_with_extension(&area_dir.join("screens"), "html")?,
             overrides: screen_overrides(&area_dir.join("screens"))?,
-            menu: menu_file(tree, &area_dir.join("menu.rs"))?,
+            menu: menu_file(tree, generated, &area_dir.join("menu.rs"))?,
         });
     }
     Ok(contributions)
@@ -530,14 +576,23 @@ fn area_module(
     Ok((area, module_path))
 }
 
-fn menu_file(tree: &CrateTree, file: &Path) -> Result<Option<MenuFile>, ModelError> {
+/// A file `sofie gen` is about to declare counts: until then its declarations are stale.
+fn is_declared(tree: &CrateTree, generated: Option<&AreaModules>, file: &Path) -> bool {
+    tree.syntax.contains_key(file) || generated.is_some_and(|generated| generated.declares(file))
+}
+
+fn menu_file(
+    tree: &CrateTree,
+    generated: Option<&AreaModules>,
+    file: &Path,
+) -> Result<Option<MenuFile>, ModelError> {
     if !file.is_file() {
         return Ok(None);
     }
     let entries = read_menu(file, parsed_or_read(&tree.syntax, file)?.as_ref())?;
     Ok(Some(MenuFile {
         file: file.to_path_buf(),
-        declared: tree.syntax.contains_key(file),
+        declared: is_declared(tree, generated, file),
         entries,
     }))
 }

@@ -58,8 +58,10 @@ export CARGO_PROFILE_RELEASE_STRIP=none
 POOL_SIZE=$(($(sysctl -n hw.logicalcpu) * 2))
 # Loco's job queue has a pool of its own of 20 connections; the framework's
 # worker gets one of that size, so the two apps' jobs run on the same
-# resources. Both run 2 jobs at a time by default.
+# resources. Both run 2 jobs at a time: Loco's default, given to the framework,
+# whose own is up to 16.
 WORKER_POOL_SIZE=20
+WORKER_BATCH=2
 
 # shellcheck source=lib/apps.sh
 . "$BENCH/lib/apps.sh"

@@ -4,6 +4,12 @@ impl sofie_identity::MemberArea for crate::area::Staff {
     const HOME: &'static str = "/staff/home";
 }
 
+impl sofie_identity::MemberArea for crate::area::Member {
+    const HOME: &'static str = "/member/organizations";
+    const SIGN_UP: Option<&'static str> =
+        Some(<crate::area::Member as sofie_identity::SignUp>::PATH);
+}
+
 pub mod pruned {
     #[derive(sofie::Event)]
     pub struct TaskPruned {

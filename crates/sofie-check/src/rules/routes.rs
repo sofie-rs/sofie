@@ -77,8 +77,9 @@ fn undeclared(file: &Path, area: &str, module: &str, what: &str) -> Finding {
              build would silently leave {what} out"
         ),
         fix: format!(
-            "declare it in the crate root: `mod areas {{ pub mod {area} {{ pub mod {module}; }} }}`, \
-             or with the same `mod` items in `areas/mod.rs` and the area's `mod.rs`"
+            "write `mod areas;` in the crate root and `sofie gen` declares every area's files in \
+             `areas/mod.rs`; a crate root declaring them itself needs \
+             `mod areas {{ pub mod {area} {{ pub mod {module}; }} }}`"
         ),
     }
 }

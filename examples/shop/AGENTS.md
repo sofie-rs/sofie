@@ -55,10 +55,10 @@ Under `modules/<module>/`:
 - `src/module.rs`: `MODULE`, the manifest (name, tier, settings) spreading the generated `src/wiring.rs`; `src/config.rs`, when it needs one: `#[derive(sofie::Config)] pub struct <Module>Config`, its configuration.
 - `src/<aggregate>/mod.rs`: an aggregate, changed only through its methods; an optional `factory.rs` beside it is its only constructor.
 - `src/actions/`: one file per action (writes); `src/queries/`: one per query (reads) and their read models.
-- `src/areas/<area>/routes.rs`: the module's endpoints in an area; `menu.rs` its menu entries; `screens/<name>.html` its templates.
+- `src/areas/<area>/routes.rs`: the module's endpoints in an area; `menu.rs` its menu entries; `screens/<name>.html` its templates. `src/areas/mod.rs` is generated and declares them.
 - `src/tasks.rs` or `src/tasks/`: `#[task]` functions run once by hand, such as a data backfill.
 - `src/gateways/`: outgoing requests; `src/extensions/`: implementations of other contracts' extension points; `src/domain/`: private code.
-- `contract/`: the only crate other modules may use: traits, events (`events.rs`), areas (`area.rs`); `contract/src/gen/` is generated.
+- `contract/`: the only crate other modules may use: traits, events (`events.rs`), areas (`area.rs`: `#[sofie::area(principal = Account, mount(sofie_identity::sessions::routes))]` on a struct, `mount` naming other crates' route functions); `contract/src/gen/` is generated.
 - `migrations/NNNN_name.sql`, `lang/<language>.toml`.
 
 `app/src/wiring.rs` and each module's `src/wiring.rs` are generated; the app crate holds no module code.
@@ -84,7 +84,7 @@ Under `modules/<module>/`:
 - A status: a `#[derive(Default, Enum)]` enum beside the aggregate, held in its `#[state]` field; it starts at `#[default]` and `#[to(Paid, action = pay, raises = OrderPaid)]` on a variant lists a move and writes the action `pay` making it (the event needs `impl From<&Order>`). A move that takes input or checks a rule is a bare `#[to(Paid)]` with a method and an action by hand.
 - Child rows: a `#[derive(Child)]` struct with an `id: Id<Self>` field, held in a `Children<T>` field of the aggregate (`push`, `retain`, the slice's methods), its table named after the child with a column named after the aggregate; they load and save with the aggregate. To show them, a loader `find`s the parent and maps its children into a computed read model (`OrderView { lines: Vec<LineView> }`); a read model cannot read a child table by `#[read(from = …)]`.
 - An event and its listener: `sofie new event`, then `sofie new listener` in each module reacting to it. A listener runs after the request answered, so a rule the request must refuse (one check-in per day, a seat limit) belongs in one aggregate's method over its own fields or children, whose version refuses a racing commit with 409; a listener only projects.
-- Sign-up for a member area: `impl sofie_identity::SignUp for <Area> { const PATH: &'static str = "<prefix>/sign-up"; }` in the area's contract; without it the area takes invitations only. Signing up signs nobody in: the client posts to the sign-in route next.
+- Sign-up for a member area: `sign_up` in its `#[sofie::area(…)]` in the contract (or `impl sofie_identity::SignUp` beside a hand-written `impl Area`); without it the area takes invitations only. Signing up signs nobody in: the client posts to the sign-in route next.
 - A date: `sofie::prelude::Date` with the `sofie` feature `time` (serializes, so events and read models take it), not `sofie::core::Date`.
 - Tests: `sofie scaffold tests` writes them for what the modules declare. Scaffolded tests live in `app/tests/scaffolded/`, one file per run; extend them there; hand-written tests go in `app/tests/<topic>.rs`. Write each as `#[test_app] async fn name(app: TestApp)`, as the scaffolded ones are; `#[tokio::test]` only where `#[test_app]` cannot run it, with a line saying why.
 

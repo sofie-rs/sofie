@@ -285,7 +285,7 @@ start_app() { # <app>: starts it in the background; sets APP_PID
     fi
     if [ "$app" = sofie ]; then
         DATABASE_URL="$url" SOFIE_ADDRESS="127.0.0.1:$SOFIE_PORT" SOFIE_SIGNING_KEYS="$SESSION_KEY" SOFIE_MIGRATE=on \
-            SOFIE_WORKER_POOL_SIZE="$WORKER_POOL_SIZE" \
+            SOFIE_WORKER_POOL_SIZE="$WORKER_POOL_SIZE" SOFIE_WORKER_BATCH="$WORKER_BATCH" \
             "$(binary sofie)" >>"$OUT/sofie-server.log" 2>&1 &
     else
         (cd "$LOCO_DIR" && exec env LOCO_ENV=production DATABASE_URL="$url" QUEUE_URL="$url" \

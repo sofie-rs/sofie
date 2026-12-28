@@ -3,7 +3,7 @@ use std::path::Path;
 use syn::parse::ParseStream;
 use syn::{Attribute, FnArg, Ident, Item, ItemFn, LitStr, Meta, Token, Type};
 
-use crate::areas::{area_definition, implementing};
+use crate::areas::{area_definition, attributed_area, implementing};
 use crate::code::{Code, derives};
 use crate::contract_traits::{ContractTrait, contract_trait};
 use crate::gateways::{GatewayTrait, gateway_trait};
@@ -82,6 +82,15 @@ pub(crate) fn collect_item(
                 file: file.to_path_buf(),
                 line: line_of(structure),
             });
+            Ok(())
+        }
+        Item::Struct(structure) => {
+            if let Some(area) = attributed_area(structure, file, scope)? {
+                if area.opens_sign_up {
+                    found.sign_up_areas.push(structure.ident.to_string());
+                }
+                found.areas.push(area);
+            }
             Ok(())
         }
         Item::Impl(implementation) => {

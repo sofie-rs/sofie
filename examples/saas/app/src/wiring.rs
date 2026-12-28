@@ -62,18 +62,46 @@ pub fn app(db: Db, flags: Flags) -> Result<App> {
     flags.declare_features(&[tracker::module::REOPENING])?;
     let billing = sofie::billing::install(&db, &tracker::plans::PLANS).checked()?;
     sofie_content::install(&db, sofie_content::Settings::from_environment()?);
-    Ok(App::new(db)
-        .serving(|serving| serving.named(env!("CARGO_PKG_NAME")))
-        .gates(
-            Gates::default()
-                .features(flags)
-                .route_features(ROUTE_FEATURES)
-                .route_permissions(ROUTE_PERMISSIONS)
-                .entitlements(billing.clone()),
-        )
-        .area::<sofie::http::Web>("sofie_billing", |routes| billing.routes(routes))
-        .screens(screens()?)
-        .modules(MODULES))
+    Ok(mounted(
+        App::new(db)
+            .serving(|serving| serving.named(env!("CARGO_PKG_NAME")))
+            .gates(
+                Gates::default()
+                    .features(flags)
+                    .route_features(ROUTE_FEATURES)
+                    .route_permissions(ROUTE_PERMISSIONS)
+                    .entitlements(billing.clone()),
+            )
+            .area::<sofie::http::Web>("sofie_billing", |routes| billing.routes(routes))
+            .screens(screens()?)
+            .modules(MODULES),
+    ))
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "generated: grows with what the app declares"
+)]
+#[rustfmt::skip]
+fn mounted(app: App) -> App {
+    app.area::<tracker_contract::area::Member>(
+        "sofie_identity",
+        sofie_identity::impersonation::stop_routes::<_, tracker_contract::area::Staff>,
+    )
+    .area::<tracker_contract::area::Member>(
+        "sofie_tenancy",
+        sofie_tenancy::member_routes::<_, tracker_contract::area::Team>,
+    )
+    .area::<tracker_contract::area::Staff>("sofie_content", sofie_content::admin_routes)
+    .area::<tracker_contract::area::Staff>(
+        "sofie_identity",
+        sofie_identity::impersonation::routes::<_, tracker_contract::area::Member>,
+    )
+    .area::<tracker_contract::area::Team>(
+        "sofie_tenancy",
+        sofie_tenancy::organization_routes::<_, tracker_contract::area::Member>,
+    )
+    .area::<tracker_contract::area::Team>("sofie_webhooks", sofie_webhooks::routes)
 }
 
 #[rustfmt::skip]

@@ -35,9 +35,8 @@ fn no_home(area: &AreaDefinition) -> Finding {
                 "has no literal `PREFIX`"
             }
         ),
-        fix:
-            "route a screen in the area, or write `impl sofie_identity::MemberArea` with its `HOME`"
-                .to_owned(),
+        fix: "route a screen in the area, or add `home = \"/path\"` to its `#[sofie::area(…)]`"
+            .to_owned(),
     }
 }
 

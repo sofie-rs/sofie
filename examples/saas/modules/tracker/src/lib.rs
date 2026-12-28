@@ -6,16 +6,6 @@ pub mod queries;
 mod task;
 mod wiring;
 
-mod areas {
-    pub mod staff {
-        pub mod routes;
-    }
-    pub mod team {
-        pub mod routes;
-    }
-    pub mod web {
-        pub mod routes;
-    }
-}
+mod areas;
 
 pub use task::{Task, TaskStatus};

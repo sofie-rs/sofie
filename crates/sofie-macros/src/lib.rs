@@ -4,6 +4,8 @@ use proc_macro::TokenStream;
 use syn::{DeriveInput, parse_macro_input};
 
 mod aggregate;
+mod area;
+mod area_arguments;
 mod case;
 #[cfg(feature = "children")]
 mod children;
@@ -115,6 +117,15 @@ pub fn derive_event(item: TokenStream) -> TokenStream {
 )]
 pub fn derive_input(item: TokenStream) -> TokenStream {
     expand(item, input::derive)
+}
+
+/// Implements `Area` for a struct from its `principal`: `BackOffice` is the folder `back_office`
+/// under `/back-office`, signing in at `/back-office/sign-in`, unless `name`, `prefix` or `sign_in`
+/// says otherwise. `client` and `tokens` set `CLIENT` and `TOKENS`; an area of members also takes
+/// `sign_up` and `home`. `mount(…)` names other crates' route functions for `sofie gen` to mount.
+#[proc_macro_attribute]
+pub fn area(arguments: TokenStream, item: TokenStream) -> TokenStream {
+    area::attribute(arguments.into(), &item.into()).into()
 }
 
 /// Takes no arguments: naming the event again could only disagree with the argument's type.

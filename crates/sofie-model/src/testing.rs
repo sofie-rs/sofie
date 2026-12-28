@@ -127,6 +127,7 @@ pub fn module(package: &str, path: impl Into<PathBuf>) -> Module {
         mails: Vec::new(),
         plans: None,
         private_items: Vec::new(),
+        area_modules: None,
         unrouted_areas: Vec::new(),
         code: crate::Code::default(),
     }
@@ -164,6 +165,8 @@ pub fn define_area(module: &mut Module, name: &str) {
         principal_path: vec!["sofie_identity".to_owned(), "Account".to_owned()],
         implements_member_area: true,
         opens_sign_up: false,
+        home: None,
+        mounts: Vec::new(),
         file: path.join("src/area.rs"),
         line: 7,
     });

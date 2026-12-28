@@ -26,7 +26,7 @@ const CREATED: &str = "CREATE TABLE \"invoice\" (\n    \
     \"total_currency\" text NOT NULL,\n    \
     \"number\" text NOT NULL,\n    \
     \"paid_at\" timestamptz\n);\n\
-    CREATE INDEX \"invoice_account\" ON \"invoice\" (\"account\");\n\
+    CREATE INDEX \"invoice_account\" ON \"invoice\" (\"account\", \"id\");\n\
     CREATE UNIQUE INDEX \"invoice_number\" ON \"invoice\" (\"number\");\n";
 
 fn billing_app(migration: &str) -> TemporaryDirectory {
@@ -147,9 +147,20 @@ fn an_existing_table_gains_columns_checks_and_indexes_in_steps_the_rules_accept(
     );
     assert_eq!(
         read(&app, "0004_index_invoice_account.sql"),
-        "CREATE INDEX CONCURRENTLY IF NOT EXISTS \"invoice_account\" ON \"invoice\" (\"account\");\n"
+        "CREATE INDEX CONCURRENTLY IF NOT EXISTS \"invoice_account\" ON \"invoice\" (\"account\", \"id\");\n"
     );
     assert_eq!(schema_findings(&app), Vec::<String>::new());
+}
+
+#[test]
+fn an_index_leading_with_the_owner_is_kept_as_it_is() {
+    let without_id = CREATED.replace("(\"account\", \"id\")", "(\"account\")");
+    assert_ne!(without_id, CREATED);
+    let app = billing_app(&without_id);
+
+    let refused = generate(&app).unwrap_err().to_string();
+
+    assert!(refused.contains("already create every table"), "{refused}");
 }
 
 #[test]
@@ -239,7 +250,7 @@ fn a_module_with_sqlite_twins_gets_a_twin_of_each_step() {
     );
     assert_eq!(
         twin("0004_index_invoice_account.sql"),
-        "CREATE INDEX \"billing_invoice_account\" ON \"billing_invoice\" (\"account\");\n"
+        "CREATE INDEX \"billing_invoice_account\" ON \"billing_invoice\" (\"account\", \"id\");\n"
     );
 }
 

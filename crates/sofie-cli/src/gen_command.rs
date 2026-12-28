@@ -16,7 +16,7 @@ use crate::module_roles::{missing_role_migrations, with_role_migrations};
 use crate::rustfmt::{format_generated, format_rust};
 use crate::source_edits::write;
 use crate::translations::AppLanguages;
-use crate::wiring::{HEADER, render_module_wiring, render_wiring};
+use crate::wiring::{HEADER, render_area_modules, render_module_wiring, render_wiring};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GenMode {
@@ -199,6 +199,9 @@ pub(crate) fn sync_generated(
         let text = format_generated(&render_module_wiring(app, module), &file)
             .map_err(GenError::Rustfmt)?;
         files.push((file, Some(text)));
+        if let Some((file, text)) = render_area_modules(module) {
+            files.push((file.clone(), Some(formatted(&text, &file)?)));
+        }
     }
     let contract_gens = render_contract_gens(app, languages)
         .map_err(|error| GenError::App(format!("reading the translation keys: {error}")))?;

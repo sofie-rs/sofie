@@ -772,7 +772,7 @@ each other synchronously only through their contracts.
   them with their arguments, and the model refuses a `#[task]` outside
   `tasks` or two of one name in a module.
 - **The worker** keeps a fixed number of messages in flight
-  (`SOFIE_WORKER_BATCH`, 2) and claims another as soon as one finishes.
+  (`SOFIE_WORKER_BATCH`; two per connection of its pool, at most 16, when unset) and claims another as soon as one finishes.
 
 With `sofie`'s `contracts` feature:
 
@@ -2152,7 +2152,9 @@ case for modules, functions and screens, Pascal case for types):
   from the difference between its aggregates and what its migrations create,
   read from the migration files (no database): new tables with enum CHECKs
   and owner, reference, unique and behavior (`Slugged`, `UniqueCode`,
-  `Default`) indexes; new columns nullable, or `NOT NULL DEFAULT` where a
+  `Default`) indexes, the owner's over the owner and `id`, which reads an
+  owner's newest records without sorting them all (an index leading with the
+  owner already there is kept); new columns nullable, or `NOT NULL DEFAULT` where a
   behavior fills old rows, the default's drop commented as a contract step for
   the version still inserting without it (the SQLite twin fills `now()` with an `UPDATE`);
   a `#[unique]` added over a plain `<table>_<column>` index as

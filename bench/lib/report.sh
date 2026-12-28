@@ -114,7 +114,7 @@ Release binaries, each against its own database on the same Postgres, seeded
 with 2 users who signed up through the app and $ORDERS_PER_USER orders each.
 \`oha\` warms up for $WARMUP, then runs $DURATION per scenario at $CONCURRENCY connections as the first user;
 both apps use a pool of $POOL_SIZE database connections, and their jobs run
-2 at a time (both defaults) on a pool of $WORKER_POOL_SIZE of their own (Loco's queue default).
+$WORKER_BATCH at a time (Loco's default) on a pool of $WORKER_POOL_SIZE of their own (Loco's queue default).
 Requests/s counts only answers with the expected status.
 
 $(ratio_header Scenario)

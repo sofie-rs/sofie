@@ -137,7 +137,7 @@ const FRAMEWORK_KEYS: [(&str, KeyKind, &str); 51] = [
     (
         "SOFIE_WORKER_BATCH",
         KeyKind::Count,
-        "Messages the worker claims and handles at once; 2 when unset.",
+        "Messages the worker claims and handles at once; two for each connection it may use, at most 16, when unset.",
     ),
     (
         "SOFIE_WORKER_POOL_SIZE",

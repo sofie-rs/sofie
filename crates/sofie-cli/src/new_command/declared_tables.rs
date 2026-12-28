@@ -40,6 +40,14 @@ impl DeclaredIndex {
             only_where: None,
         }
     }
+
+    /// With the id, an owner's newest records are read off its end without sorting them all.
+    fn of_owner(column: &str) -> Self {
+        Self {
+            columns: vec![column.to_owned(), "id".to_owned()],
+            ..Self::on(column, false)
+        }
+    }
 }
 
 pub(super) struct UnshapedIndex {
@@ -106,10 +114,14 @@ fn declared_table(aggregate: &Aggregate, enums: &[EnumDeclaration]) -> DeclaredT
             continue;
         };
         let unique = field.constraints.iter().any(|name| name == "unique");
-        let referenced =
-            field.ty.record().is_some() || aggregate.owner.as_ref() == Some(&field.name);
+        let owns = aggregate.owner.as_ref() == Some(&field.name);
+        let referenced = field.ty.record().is_some() || owns;
         if (unique || referenced) && columns.len() == 1 {
-            table.indexes.push(DeclaredIndex::on(&field.name, unique));
+            table.indexes.push(if owns && !unique {
+                DeclaredIndex::of_owner(&field.name)
+            } else {
+                DeclaredIndex::on(&field.name, unique)
+            });
         }
         table.columns.extend(columns);
     }

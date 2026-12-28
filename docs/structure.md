@@ -2389,11 +2389,10 @@ one walks templates the same way.
 - The binary serves `/live` and `/ready`, and
   shuts down gracefully: it stops accepting, drains requests and jobs, then
   exits.
-- Three performance switches of `sofie`, each off by default. Measured on
-  the shop (docs/gaps.md, perf14), `mimalloc` serves pages 16% faster and
-  `compression` makes them 9× smaller, but each pushes RSS past the limit
-  against Loco and `compression` also lowers throughput:
-  `mimalloc` (the global allocator); `compression` (Brotli, else gzip, by
+- `mimalloc`, the global allocator, is on by default (docs/core.md). Two more
+  performance switches of `sofie` are off by default. Measured on the shop
+  (docs/gaps.md, perf14), `compression` makes pages 9× smaller, but pushes RSS
+  past the limit against Loco and lowers throughput: `compression` (Brotli, else gzip, by
   `Accept-Encoding`, for HTML, JSON, CSS, JavaScript, SVG and plain text of
   1 KiB or more, `Vary: Accept-Encoding, Sec-Fetch-Site`; the engine's CSS and
   JavaScript are compressed by sofie-engine's build script and embedded

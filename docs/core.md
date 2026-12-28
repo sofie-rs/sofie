@@ -150,7 +150,7 @@ sofie-cli                               sofie new, gen, check, fix, docs, openap
 | `sofie-storage` | `Storage` over a `Store`: files under generated `StorageKey`s, streamed in and out, signed download links; a local directory (feature `local`) or an S3-compatible bucket signed with SigV4 through sofie-client (feature `s3`) | Every app that keeps no files: it is behind `sofie`'s `storage`, `storage-s3`, `uploads` |
 | `sofie-sqlite` | The database seam for SQLite: one file, statements on one connection, `BEGIN IMMEDIATE` transactions, polling instead of `LISTEN` | Every app on Postgres: it is behind `sofie`'s `sqlite` |
 | `sofie-mail` | Mail rendered from templates and sent by a job over SMTP, to the log or a test's outbox | Every app that sends no mail: it is behind `sofie`'s `mail` |
-| `sofie` | Re-exports everything an app uses, with features: `default = ["engine", "postgres", "postgres-tls", "trusted-proxies"]` | — |
+| `sofie` | Re-exports everything an app uses, with features: `default = ["engine", "mimalloc", "postgres", "postgres-tls", "trusted-proxies"]` | — |
 | `sofie-identity` | A module on the facade: accounts, memberships per area, `Password` and `PasswordHash` (Argon2id in the PHC string format; older PBKDF2 hashes still verify and are rehashed at sign-in), sign-up, in and out; it checks membership itself before signing in, and creates it in the sign-up commit. `remove_membership` removes one and ends the account's sessions in that area, and the impersonations it started, in the same commit. Signing up answers alike for a new and a taken address and signs nobody in. Members land on the area's `MemberArea::HOME` once signed in, which `sofie gen` writes into the contract as the area's first screen route without path parameters (modules in crate-name order, routes in declaration order); writing `impl sofie_identity::MemberArea` in the contract yourself pins `HOME` and stops the generated one. Its `testing` feature adds `TestMember` (`TestPrincipal::<A>::member(&app)`) and `signed_up`, which sign up and then in | An app with its own identity |
 | `sofie-tenancy` | A module on the facade and sofie-identity: organizations as owners (an organization area is an `OrganizationArea`, whose principal is `Organization` and which names its `HOME`), members with an owner, admin or member role, invitations mailed as signed links, and with `billing` members held to the plan's seats | Every app without organizations |
 | `sofie-webhooks` | A module on the facade: each owner's webhook endpoints (an `https` URL, the events of its area's `WebhookArea::WEBHOOK_EVENTS` it subscribes to or `*`, a sealed secret), `Webhooks::send(owner, &event, &data)` queued with the commit, one delivery per subscribed endpoint signed as Standard Webhooks and retried for about a day, its JSON routes (`routes::<A>`, listed in `ROUTES`), whose changes and delivery log `WebhookArea::managing` may keep for some (an organization area for its admins, `Acting::managing`) | Every app that tells no other system of its events |
@@ -254,8 +254,12 @@ On `hyper` the framework owns the whole request path:
   one for its answer (`answered`, which reads the status and duration and
   sets headers other than the cookie, security and CORS ones).
 - **Allocator:** `mimalloc` as the global allocator, behind `sofie`'s
-  `mimalloc` feature, off by default: measured, it serves HTML pages 16%
-  faster but doubles the process's RSS, past the limit against Loco.
+  `mimalloc` feature, on by default. On Linux it serves pages about 20% faster;
+  over 30 minutes of mixed load both allocators peaked at 173 MB, and at the
+  end `mimalloc` held 99 MB where glibc's held 173 MB. An
+  earlier, shorter measurement of the shop saw it double RSS.
+  An app declaring a global allocator of its own turns the feature off, with
+  `default-features = false`.
 
 ### Secure by default
 
@@ -1881,7 +1885,7 @@ Listed so the size of the core is visible.
 | `matchit` | Routing |
 | `rustls`, `tokio-rustls` | TLS for the server, the client and Postgres (`postgres-tls`) |
 | `flate2`, `brotli` | Response compression and precompressed engine assets (`compression`) |
-| `mimalloc` | Global allocator (`mimalloc`, opt-in) |
+| `mimalloc` | Global allocator (`mimalloc`, on by default) |
 | `tokio-postgres`, `deadpool-postgres` | Database driver and pool |
 | `serde`, `serde_json` | Serialization |
 | `syn`, `quote`, `proc-macro2` | Derives and `sofie gen` |

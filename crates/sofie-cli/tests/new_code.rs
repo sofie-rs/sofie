@@ -1102,11 +1102,42 @@ fn app_with_member_area() -> TemporaryDirectory {
          const SIGN_IN: &'static str = \"/account/sign-in\";\n    \
          type Principal = sofie_identity::Account;\n}\n",
     );
-    app.write(
-        "app/src/lib.rs",
-        "mod wiring;\n\npub async fn app(db: Db) -> Result<App> {\n    wiring::app(db)\n}\n",
-    );
+    app.write("app/src/lib.rs", APP_LIBRARY);
     app
+}
+
+const APP_LIBRARY: &str =
+    "mod wiring;\n\npub async fn app(db: Db) -> Result<App> {\n    wiring::app(db)\n}\n";
+
+#[test]
+fn areas_with_an_attribute_mount_packages_there_and_leave_the_app_s_code_alone() {
+    let app = app_with_member_area();
+    app.write(
+        "modules/billing/contract/src/area.rs",
+        "#[sofie::area(principal = sofie_identity::Account)]\npub struct Member;\n",
+    );
+
+    generate(&app, &organization_area(Some("member")));
+
+    let area = read(&app, "modules/billing/contract/src/area.rs");
+    assert!(
+        area.contains("mount(sofie_tenancy::member_routes::<_, Team>)"),
+        "{area}"
+    );
+    assert!(
+        area.contains("mount(sofie_tenancy::organization_routes::<_, Member>)"),
+        "{area}"
+    );
+    assert_eq!(read(&app, "app/src/lib.rs"), APP_LIBRARY);
+
+    let again = new_code(
+        app.root(),
+        &NewCode::Tenancy {
+            organization: "team".to_owned(),
+            member: "member".to_owned(),
+        },
+    );
+    assert!(again.unwrap_err().to_string().contains("already"));
 }
 
 #[test]
@@ -1120,7 +1151,8 @@ fn an_organization_area_is_entered_from_its_member_area_and_mounts_tenancy() {
         .collect();
     for expected in [
         "usesofie_tenancy::{Organization,OrganizationArea};",
-        "constSIGN_IN:&'staticstr=\"/account/organizations\";typePrincipal=Organization;",
+        "#[sofie::area(principal=Organization,sign_in=\"/account/organizations\",\
+         mount(sofie_tenancy::organization_routes::<_,Member>))]pubstructTeam;",
         "implOrganizationAreaforTeam{constHOME:&'staticstr=\"/team/home\";}",
     ] {
         assert!(area.contains(expected), "{expected}: {area}");
@@ -1129,10 +1161,10 @@ fn an_organization_area_is_entered_from_its_member_area_and_mounts_tenancy() {
     for expected in [
         "usebilling_contract::area::{Member,Team};",
         "sofie_tenancy::member_routes::<Member,Team>",
-        "sofie_tenancy::organization_routes::<Team,Member>",
     ] {
         assert!(library.contains(expected), "{expected}: {library}");
     }
+    assert!(!library.contains("organization_routes"), "{library}");
     assert!(
         read(&app, "modules/billing/contract/Cargo.toml")
             .contains("sofie-tenancy.workspace = true")

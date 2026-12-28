@@ -5,7 +5,7 @@ use syn::visit::Visit;
 use syn::{Attribute, Expr, ExprMethodCall, GenericArgument, Item, Meta};
 
 use crate::syntax::{first_type_argument, read_file, string_literal, type_last_name, use_paths};
-use crate::{App, Code, Function, KnownArea, ModelError};
+use crate::{App, AreaDefinition, Code, Function, KnownArea, ModelError};
 
 const ROUTE_TABLE: &str = "ROUTES";
 /// A row naming no mount is served by the package's own `routes` function.
@@ -267,6 +267,18 @@ impl<'ast> Visit<'ast> for Mounts<'_> {
             self.mounts.push(mount);
         }
         syn::visit::visit_expr_method_call(self, call);
+    }
+}
+
+impl AreaDefinition {
+    pub(crate) fn mounts_from(&self, crate_name: &str) -> impl Iterator<Item = RouteMount> {
+        self.mounts.iter().filter_map(move |mounted| {
+            let (first, function) = mounted.function.split_first()?;
+            (first == crate_name).then(|| RouteMount {
+                mount: function.join("::"),
+                area_type: self.type_path.last().cloned().unwrap_or_default(),
+            })
+        })
     }
 }
 

@@ -1,9 +1,10 @@
 use std::path::Path;
 
-use sofie_model::naming::pascal_case;
+use sofie_model::naming::{pascal_case, snake_case};
 use sofie_model::{App, Crate};
 
 use super::account_screen::new_tenancy;
+use super::area_attribute::area_attribute;
 use super::edits::module_file;
 use super::route::{NewRoute, file_names, new_route};
 use super::{Edits, checked_name, checked_type_name, find_module};
@@ -106,12 +107,10 @@ pub(super) fn new_area(
 /// A permitted area is reached by a grant, so only an owned area is told how to open sign-up.
 fn sign_up_hint(file: &Path, type_name: &str, name: &str) -> String {
     format!(
-        "sign-up to area `{name}` stays closed until the app implements \
-         `sofie_identity::SignUp` for it; to open it, add to {}:\n\
-         impl sofie_identity::SignUp for {type_name} {{\n    \
-         const PATH: &'static str = \"{}/sign-up\";\n}}",
-        file.display(),
-        prefix(name)
+        "sign-up to area `{name}` stays closed until its attribute says otherwise; to open it at \
+         `{}/sign-up`, add `sign_up` to `#[sofie::area(…)]` on `{type_name}` in {}",
+        prefix(name),
+        file.display()
     )
 }
 
@@ -227,16 +226,20 @@ fn write_definition(
 ) -> Result<(), GenError> {
     let (_, principal_crate, principal) = access.parts();
     let prefix = prefix(name);
+    let mut arguments = vec![format!("principal = {principal}")];
+    if snake_case(type_name) != name {
+        arguments.push(format!("name = \"{name}\""));
+    }
+    // Where each of the others signs in, the attribute knows.
+    if access == AreaAccess::Organization {
+        arguments.push(format!("sign_in = \"{sign_in}\""));
+    }
     let area = format!(
-        "pub struct {type_name};\n\nimpl Area for {type_name} {{\n    \
-         const NAME: &'static str = \"{name}\";\n    const PREFIX: &'static str = \"{prefix}\";\n    \
-         const SIGN_IN: &'static str = \"{sign_in}\";\n    type Principal = {principal};\n}}\n"
+        "{}\npub struct {type_name};\n",
+        area_attribute(&arguments, &[])
     );
     let principal_import = format!("use {principal_crate}");
-    let mut imports = vec![
-        ("use sofie::http", "Area"),
-        (principal_import.as_str(), principal),
-    ];
+    let mut imports = vec![(principal_import.as_str(), principal)];
     let mut definition = vec![area];
     if access == AreaAccess::Organization {
         definition.push(format!(

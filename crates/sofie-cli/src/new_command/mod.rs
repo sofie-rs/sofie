@@ -1,5 +1,6 @@
 mod account_screen;
 mod area;
+mod area_attribute;
 mod commands;
 mod declared_tables;
 mod detail_screen;
@@ -717,8 +718,7 @@ const APP_LIBRARY: &str = "use sofie::db::Db;\nuse sofie::prelude::*;\n\nmod wir
      pub use wiring::{MODULES, worker};\n\npub async fn app(db: Db) -> Result<App> {\n    \
      wiring::app(db)\n}\n";
 
-const MODULE_LIBRARY: &str = "pub mod config;\npub mod module;\nmod wiring;\n\nmod areas {\n    \
-     pub mod web {\n        pub mod routes;\n    }\n}\n";
+const MODULE_LIBRARY: &str = "pub mod config;\npub mod module;\nmod wiring;\n\nmod areas;\n";
 
 #[cfg(test)]
 mod tests {

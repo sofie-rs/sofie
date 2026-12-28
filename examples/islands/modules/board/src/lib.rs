@@ -4,10 +4,6 @@ mod note;
 pub mod queries;
 mod wiring;
 
-mod areas {
-    pub mod web {
-        pub mod routes;
-    }
-}
+mod areas;
 
 pub use note::Note;

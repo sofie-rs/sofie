@@ -1450,6 +1450,7 @@ name = "sofie-model"
 version = "0.8.1"
 dependencies = [
  "proc-macro2",
+ "quote",
  "serde_json",
  "sofie-core",
  "sofie-model",

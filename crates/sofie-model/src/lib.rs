@@ -1,5 +1,7 @@
 //! The app model (principle 8): read once from source and shared by every generator and check so they cannot disagree.
 
+mod area_arguments;
+mod area_modules;
 mod areas;
 mod code;
 mod config;
@@ -44,6 +46,7 @@ use std::path::PathBuf;
 
 use usage::{Mentions, PublicItem};
 
+pub use area_modules::{AreaFolder, AreaModules, generates_area_modules};
 pub use code::{
     Aggregate, Code, EnumDeclaration, EnumVariant, FieldDeclaration, Function, InputDeclaration,
     KeyLiteral, RawSql, ReadModel, ScreenRender, TypeMethod, TypeName,
@@ -179,6 +182,8 @@ pub struct Module {
     /// `migrations/sqlite/*.sql`, run on SQLite instead of the files of the same name.
     pub sqlite_migrations: Vec<PathBuf>,
     pub areas: Vec<AreaContribution>,
+    /// `src/areas/mod.rs`, when the module leaves it to `sofie gen`.
+    pub area_modules: Option<AreaModules>,
     /// An `src/areas/<area>/` holding more than islands, yet no `routes.rs`.
     pub unrouted_areas: Vec<PathBuf>,
     pub listeners: Vec<Listener>,
@@ -232,8 +237,19 @@ pub struct AreaDefinition {
     pub implements_member_area: bool,
     /// It implements sofie-identity's `SignUp`, so a generated `MemberArea` opens sign-up.
     pub opens_sign_up: bool,
+    /// Where members land, when its attribute says so.
+    pub home: Option<String>,
+    pub mounts: Vec<AreaMount>,
     pub file: PathBuf,
     pub line: usize,
+}
+
+/// `mount(sofie_tenancy::member_routes::<_, Team>)` on an area.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AreaMount {
+    pub function: Vec<String>,
+    /// The function's type arguments, each an area's path or `_`.
+    pub areas: Vec<Vec<String>>,
 }
 
 /// What an area's pages are: HTML over the wire, or a client framework's components compiled

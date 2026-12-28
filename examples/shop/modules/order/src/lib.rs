@@ -7,11 +7,7 @@ mod order;
 mod queries;
 mod wiring;
 
-mod areas {
-    pub mod customer {
-        pub mod routes;
-    }
-}
+mod areas;
 
 pub use audit::{AuditAction, AuditEntry};
 pub use order::{Order, OrderStatus};

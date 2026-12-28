@@ -141,6 +141,7 @@ modules/
       actions/                one file per action
       queries/                one file per query
       areas/
+        mod.rs                generated: declares the files of the folders beside it
         customer/
           routes.rs           this module's endpoints in the area
           menu.rs             its menu entries in the area
@@ -1517,7 +1518,7 @@ impl WebhookArea for Customer {
     }
 }
 
-// the app: `.area::<Customer>("sofie_webhooks", sofie_webhooks::routes::<Customer>)`
+// the area: `mount(sofie_webhooks::routes)` in Customer's `#[sofie::area(…)]`
 
 // a handler, job or listener
 #[on]
@@ -2217,13 +2218,12 @@ case for modules, functions and screens, Pascal case for types):
   output says which link it chose and why, or that it found none.
 - `sofie new menu MODULE AREA handler LABEL`: `menu.entry("LABEL",
   <module>_contract::routes::<area>::<handler>())` appended to `pub fn menu`
-  in `src/areas/<area>/menu.rs`, created with the area's import and declared
-  in `lib.rs` when missing, and the `menu` feature on the module's `sofie`
+  in `src/areas/<area>/menu.rs`, created with the area's import when missing, and the `menu` feature on the module's `sofie`
   dependency (the app gets it through the module). It refuses a handler that
   is not a `get` route of the module in that area, a page with path
   parameters, and one the menu links to already.
-- `sofie new area MODULE NAME ACCESS`: an area in the module's contract
-  (`contract/src/area.rs`, declared in its `lib.rs`) under the prefix
+- `sofie new area MODULE NAME ACCESS`: a struct with `#[sofie::area(…)]` in the
+  module's contract (`contract/src/area.rs`, declared in its `lib.rs`) under the prefix
   `/<name>`. ACCESS, one of `Access`'s variants, sets its principal:
   `public` (`sofie::http::Visitor`, `SIGN_IN` `/`), `owned`
   (`sofie_identity::Account`), `permitted` (`sofie_identity::Permitted`,
@@ -2231,16 +2231,17 @@ case for modules, functions and screens, Pascal case for types):
   `organization --member MEMBER_AREA` (`sofie_tenancy::Organization`, with
   `OrganizationArea::HOME` at its first page and `SIGN_IN` at the `owned`
   member area's `/organizations`; the contract and the app depend on
-  sofie-tenancy, and both areas' tenancy routes are mounted in the app's `app`
-  as `sofie new tenancy` mounts them). A member area
+  sofie-tenancy, and both areas' tenancy routes are mounted as `sofie new
+  tenancy` mounts them: in each area's `mount(…)`, or in the app's `app` for an
+  area with a hand-written `impl Area`). A member area
   signs in at `/<name>/sign-in`, and its first page is written as `sofie new
   route MODULE NAME get /home <name>_home --screen home` would write it, in
   `src/areas/<name>/`; members land there after signing in (the generated
   `MemberArea::HOME`). It makes the contract and the app depend on
   sofie-identity and the app on the contract, so `sofie gen` then lists
   sofie-identity's module and migrations and mounts its sign-in routes for
-  each member area. Sign-up stays opt-in through `impl sofie_identity::SignUp`;
-  for an `owned` area the command prints a note saying so, with the impl to add.
+  each member area. Sign-up stays opt-in through `sign_up`;
+  for an `owned` area the command prints a note saying so.
 
 `sofie scaffold screen <module>/<area>/<screen>` writes a resource's built-in
 screen to `screens/<screen>.html` in the module's area, which then overrides
@@ -2660,19 +2661,57 @@ collides with the built-in web area.
 
 ```rust
 // modules/order/contract/src/area.rs
+#[sofie::area(principal = Account, prefix = "/account", sign_in = "/sign-in", sign_up = "/sign-up")]
 pub struct Customer;
-
-impl Area for Customer {
-    const NAME: &'static str = "customer";
-    const PREFIX: &'static str = "/account";
-    const SIGN_IN: &'static str = "/sign-in";
-    type Principal = sofie_identity::Account;
-}
-
-impl sofie_identity::SignUp for Customer {
-    const PATH: &'static str = "/sign-up";
-}
 ```
+
+`#[sofie::area(…)]` writes the `impl Area`. Only `principal` is required; the
+rest has a default taken from the type's name:
+
+| Argument | Says | Left out |
+| --- | --- | --- |
+| `principal` | who the area is for: `Account`, `Permitted`, `Visitor` or any `Principal` type | an error |
+| `name` | `NAME`, the folder under `areas/` | the type in snake case: `BackOffice` is `back_office` |
+| `prefix` | `PREFIX` | `/` and the name with dashes: `/back-office` |
+| `sign_in` | `SIGN_IN` | `<prefix>/sign-in` for `Account` and `Permitted`, `/` for `Visitor`; required for any other principal |
+| `sign_up` | that members sign up, at `<prefix>/sign-up` or at the path given | closed |
+| `home` | `MemberArea::HOME`, where members land | the area's first screen without parameters |
+| `client = Svelte` | `CLIENT` | HTML |
+| `tokens` | `TOKENS = true` | no API tokens |
+| `mount(…)` | route functions of other crates, mounted in the area | none |
+
+**Another crate's routes are mounted where the area is defined.** `mount(…)`
+names the functions, and `sofie gen` writes the `.area::<A>(…)` calls into the
+app's `src/wiring.rs`, so the app's `lib.rs` holds no list of them:
+
+```rust
+#[sofie::area(principal = Permitted, mount(sofie_content::admin_routes))]
+pub struct Staff;
+
+#[sofie::area(
+    principal = Account,
+    mount(sofie_identity::sessions::routes, sofie_identity::impersonation::stop_routes::<_, Staff>)
+)]
+pub struct Member;
+```
+
+A function is generic over the area it is mounted in; one generic over a
+second area too names it, with `_` (or `Self`) for its own. Any crate the app
+depends on may offer such a function, `pub fn routes<A: Area>(routes: &mut
+Routes<A>)`; the framework's crates get no special treatment. `sofie check`
+reports a mount naming a function the crate doesn't have, or a crate the app
+doesn't depend on. The app can still call `.area::<A>(…)` itself in `lib.rs`,
+for routes mounted only under a condition.
+
+An `impl Area` written by hand keeps working and reads the same to `sofie
+gen` and `sofie check`; it is for a constant the attribute has no argument for.
+
+**A module's `lib.rs` says `mod areas;`** and `sofie gen` writes
+`src/areas/mod.rs`, which declares the files of each area's folder, so a new
+`routes.rs` or `menu.rs` needs no `mod` line. A folder with a `mod.rs` of its own
+is declared as it stands, a `tests.rs` under `#[cfg(test)]`. An
+`areas/mod.rs` without the generated header, or an inline `pub mod areas { … }`
+in `lib.rs`, is the module's own and is left alone.
 
 A handler asks for `Principal<Customer>`, resolved from the session; without
 one, a browser is sent to `SIGN_IN` (with `next` for a page asked for with
@@ -2786,7 +2825,7 @@ start (`impersonation.impersonator_granted`), the impersonation ends when its se
 record is next read (at most a minute later, through the session cache). The dev toolbar's "act as" stays a debug-build tool.
 
 **Organizations** (`sofie-tenancy`): an organization area's principal is the
-organization (`type Principal = sofie_tenancy::Organization;` and
+organization (`principal = Organization` and
 `impl OrganizationArea`), so `#[owner] organization: OrganizationId` records
 belong to it and every member reaches them; the account acting is read from
 the session record (`Acting`), never from the cookie alone. A member area
@@ -3253,7 +3292,7 @@ finding, as the build would leave its screens and menu out.
 | The database holds every field constraint and enum of the schema | `sofie check` (`schema-constraint`): a CHECK per constrained or enum column, every variant name listed, a unique index per `#[unique]` field, read from the migrations' SQL; every behavior's columns (`version`, `created_at`, …) on a table the migrations make (`behavior-column`); a column for every aggregate field (`field-column`) |
 | A handler's `Dep` resolves | `sofie check` (`unprovided-dep`): a module's handler, job or listener taking `Dep` of the module's own struct, which the wiring never provides |
 | No type grows into a god type | `sofie check`, for an app that sets `[package.metadata.sofie] structure-ceilings = true` (off by default): every type of the app's crates under the framework's own ratchet ceiling |
-| Comments stay sparse | `sofie check`, for an app that opts in with `structure-ceilings = true`: comment lines at most 2.86% of code lines per crate of the app (3 lines free); lowered after pruning passes, never raised |
+| Comments stay sparse | `sofie check`, for an app that opts in with `structure-ceilings = true`: comment lines at most 2.86% of code lines per crate of the app (3 lines free, the header of a generated file not counted); lowered after pruning passes, never raised |
 | The framework stays small and fast against Loco | `bench/loco-baseline.json` holds Loco's numbers and every ceiling: sofie-check's `limits` test holds app code, crates and dependency lines without building, and framework lines are measured and reported; `bench/run.sh --full` fails on binary size, build times, throughput, p99, memory, startup and audit rows |
 | No dead code accumulates | `sofie check` and the workspace's structure test: a `pub` item nothing names outside its definition (a `pub use` or a doc comment is not a use; trait impl items, `main` and tests are not counted) and a `[dependencies]` entry the crate's sources never name are findings, unless `dead-code-allow.toml` lists them with a reason; allowed items still count toward a ceiling of 2% of a crate's `pub` items, which is only lowered |
 | Translations are complete | `sofie check`: key parity across languages |

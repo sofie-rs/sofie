@@ -1,6 +1,6 @@
 use syn::{Expr, Item};
 
-use crate::areas::{constant_value, implemented_trait};
+use crate::areas::{area_arguments, constant_value, implemented_trait};
 use crate::syntax::{read_file, string_literal, type_last_name};
 use crate::{AreaDefinition, ModelError};
 
@@ -11,13 +11,24 @@ pub struct SignInPaths {
 }
 
 impl AreaDefinition {
-    /// As the area's own file declares them: sign-up by a hand-written `MemberArea`'s
+    /// As the area's own file declares them: by its attribute, or sign-up by a hand-written `MemberArea`'s
     /// `SIGN_UP` or by sofie-identity's `SignUp`, which a generated `MemberArea` reads.
     pub fn sign_in_paths(&self) -> Result<Option<SignInPaths>, ModelError> {
         let Some(type_name) = self.type_path.last() else {
             return Ok(None);
         };
         let file = read_file(&self.file)?;
+        for item in &file.items {
+            if let Item::Struct(structure) = item
+                && structure.ident == type_name.as_str()
+                && let Some(arguments) = area_arguments(structure, &self.file)?
+            {
+                return Ok(Some(SignInPaths {
+                    sign_in: arguments.sign_in,
+                    sign_up: arguments.sign_up,
+                }));
+            }
+        }
         let constant = |trait_name: &str, constant: &str| {
             file.items.iter().find_map(|item| match item {
                 Item::Impl(implementation)

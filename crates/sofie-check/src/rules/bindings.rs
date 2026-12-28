@@ -32,7 +32,13 @@ pub(super) fn check_bindings(modules: &[Module], screens: &Screens) -> Vec<Findi
     let mut findings = Vec::new();
     for module in modules {
         for area in &module.areas {
-            for route in area.routes.iter().filter(|route| !route.is_resource()) {
+            findings.extend(
+                area.routes
+                    .iter()
+                    .filter(|route| route.is_page())
+                    .filter_map(|route| bound_page(area, screens, route.screen.as_deref()?)),
+            );
+            for route in area.routes.iter().filter(|route| !route.is_built_in()) {
                 let Some(function) = module.code.function(&route.handler) else {
                     continue;
                 };
@@ -63,6 +69,27 @@ pub(super) fn check_bindings(modules: &[Module], screens: &Screens) -> Vec<Findi
         }
     }
     findings
+}
+
+fn bound_page(area: &AreaContribution, screens: &Screens, screen: &str) -> Option<Finding> {
+    let template = area.screen_file(screen);
+    if !area.screens.contains(&template) {
+        return None;
+    }
+    let bindings = screens.screen(&template).as_ref().ok()?.bindings.as_ref();
+    let first = bindings.ok()?.first()?;
+    Some(Finding {
+        rule: Rule::ScreenBinding,
+        line: first.line,
+        message: format!(
+            "`{}` at column {} cannot be filled: `.page(…)` gives screen `{screen}` no data, so \
+             it would render empty",
+            written(&first.steps),
+            first.column
+        ),
+        file: template,
+        fix: format!("route it as `.screen(\"/path\", \"{screen}\", loader)` with a loader"),
+    })
 }
 
 fn rendered_screens(

@@ -23,10 +23,17 @@ pub(crate) fn read_routes(
     for statement in &function.block.stmts {
         routes.extend(routes_of(file, &receiver, statement, "", deletable)?);
     }
+    let nearest: Vec<Option<String>> = routes
+        .iter()
+        .map(|route| nearest_screen(route, &routes))
+        .collect();
+    for (route, nearest) in routes.iter_mut().zip(nearest) {
+        route.then = route.then.take().or(nearest.map(Then::Nearest));
+    }
     for route in &mut routes {
         check_route_path(&route.path)
             .map_err(|message| ModelError::new(file, route.line, message))?;
-        if !route.is_resource() {
+        if !route.is_built_in() {
             route.handler = scope
                 .resolve(&route.handler)
                 .map_err(|message| ModelError::new(file, route.line, message))?;
@@ -35,13 +42,50 @@ pub(crate) fn read_routes(
     Ok(routes)
 }
 
-const RESOURCE_ROOT: &str = "sofie";
+const BUILT_IN_ROOT: &str = "sofie";
+const RESOURCE: &str = "resource";
+const PAGE: &str = "page";
 
 impl Route {
+    /// Answered by sofie, so no function of the module is its handler.
+    #[must_use]
+    pub fn is_built_in(&self) -> bool {
+        self.handler.first().map(String::as_str) == Some(BUILT_IN_ROOT)
+    }
+
     #[must_use]
     pub fn is_resource(&self) -> bool {
-        self.handler.first().map(String::as_str) == Some(RESOURCE_ROOT)
+        self.is_built_in() && self.handler[1] == RESOURCE
     }
+
+    /// A `.page(…)`: the module's own screen, given no data.
+    #[must_use]
+    pub fn is_page(&self) -> bool {
+        self.is_built_in() && self.handler[1] == PAGE
+    }
+}
+
+/// The screen sofie-http's `unsaid::settle` finds for an action that says nothing of its answer.
+fn nearest_screen(action: &Route, routes: &[Route]) -> Option<String> {
+    let unsaid = action.method != Method::Get
+        && action.webhook.is_none()
+        && !action.is_built_in()
+        && !action.modifiers.contains(&Modifier::Queued);
+    let signed = |route: &Route| route.modifiers.contains(&Modifier::Signed);
+    let mut above = action.path.as_str();
+    while unsaid && !above.is_empty() {
+        let page = routes.iter().find(|page| {
+            page.path == above
+                && page.method == Method::Get
+                && (!signed(page) || (signed(action) && action.path == above))
+                && (page.screen.is_some() || page.island.is_some())
+        });
+        if let Some(page) = page {
+            return page.screen.clone().or_else(|| page.island.clone());
+        }
+        above = above.rfind('/').map_or("", |end| &above[..end]);
+    }
+    None
 }
 
 fn routes_of(
@@ -130,7 +174,7 @@ fn resource_of(
         ..new_route(
             method,
             path,
-            vec![RESOURCE_ROOT.to_owned(), "resource".to_owned(), handler],
+            vec![BUILT_IN_ROOT.to_owned(), RESOURCE.to_owned(), handler],
             line,
         )
     };
@@ -247,6 +291,7 @@ fn statements_message(receiver: &str) -> String {
         "`sofie gen` reads routes without compiling, so this body may only hold \
          `{receiver}.get|post|put|patch|delete(\"/path\", handler)`, \
          `{receiver}.screen(\"/path\", \"name\", loader)`, \
+         `{receiver}.page(\"/path\", \"name\")`, \
          `{receiver}.island(\"/path\", \"name\", loader)` and \
          `{receiver}.webhook(\"/path\", handler).verify(Verifier)`, \
          `{receiver}.queue(\"/path\", job)`, \
@@ -279,6 +324,7 @@ fn call_chain<'a>(
 fn route_call(call: &ExprMethodCall, line: usize) -> Result<Route, String> {
     match call.method.to_string().as_str() {
         "screen" => return screen_of(call, line),
+        "page" => return page_of(call, line),
         "island" => return crate::islands::island_of(call, line),
         "webhook" => {
             let (path, handler) = arguments_of(call)?;
@@ -296,7 +342,7 @@ fn route_call(call: &ExprMethodCall, line: usize) -> Result<Route, String> {
     }
     let method = Method::from_routes_method(&call.method.to_string()).ok_or_else(|| {
         format!(
-            "unknown route method `{}`; use get, post, put, patch, delete, screen, queue or webhook",
+            "unknown route method `{}`; use get, post, put, patch, delete, screen, page, queue or webhook",
             call.method
         )
     })?;
@@ -325,9 +371,11 @@ fn apply_modifier(route: &mut Route, call: &ExprMethodCall, outermost: bool) -> 
     let webhook = route.webhook.is_some();
     let action = route.method != Method::Get && !webhook;
     let allowed = match method.as_str() {
-        "then_screen" | "then_redirect" | "then_follow" | "then_redirect_or_follow" => {
-            outermost && !webhook
-        }
+        "then_screen"
+        | "then_reply"
+        | "then_redirect"
+        | "then_follow"
+        | "then_redirect_or_follow" => outermost && !webhook,
         "verify" => outermost && webhook,
         "throttle" | "signed" | "feature" | "entitled" => !webhook,
         "live" | "cached" => route.screen.is_some(),
@@ -341,7 +389,11 @@ fn apply_modifier(route: &mut Route, call: &ExprMethodCall, outermost: bool) -> 
         return Err(misplaced(&method, route));
     }
     match method.as_str() {
-        "then_screen" | "then_redirect" | "then_follow" | "then_redirect_or_follow" => {
+        "then_screen"
+        | "then_reply"
+        | "then_redirect"
+        | "then_follow"
+        | "then_redirect_or_follow" => {
             route.then = Some(then_of(call, route.method)?);
         }
         "document" => route
@@ -382,8 +434,8 @@ fn misplaced(method: &str, route: &Route) -> String {
         (None, _) => {
             "an action, which takes `.throttle(…)`, `.signed()`, `.feature(…)`, `.entitled(…)`, \
              `.idempotent()`, `.body_limit(…)` and `.file_limit(…)`, then optionally \
-             `.then_screen(…)`, `.then_redirect(…)`, `.then_redirect_or_follow(…)` or \
-             `.then_follow()` last"
+             `.then_screen(…)`, `.then_reply()`, `.then_redirect(…)`, \
+             `.then_redirect_or_follow(…)` or `.then_follow()` last"
         }
     };
     format!("`.{method}(…)` is not a route modifier `sofie gen` accepts here: this route is {kind}")
@@ -437,6 +489,9 @@ fn then_of(call: &ExprMethodCall, method: Method) -> Result<Then, String> {
     }
     if call.method == "then_follow" {
         return no_argument(call, Then::Follow);
+    }
+    if call.method == "then_reply" {
+        return no_argument(call, Then::Reply);
     }
     match literals.as_slice() {
         [screen, fragment]
@@ -499,16 +554,43 @@ fn screen_of(call: &ExprMethodCall, line: usize) -> Result<Route, String> {
                 .to_owned(),
         );
     }
-    let screen = string_literal(&call.args[1])
+    let screen = screen_name(&call.args[1])?;
+    let mut route = page_route(call, line)?;
+    route.screen = Some(screen);
+    Ok(route)
+}
+
+/// Named by its screen, as a handler would name it.
+fn page_of(call: &ExprMethodCall, line: usize) -> Result<Route, String> {
+    if call.turbofish.is_some() || call.args.len() != 2 {
+        return Err(
+            "write the page as `.page(\"/path\", \"name\")`: a literal path and a literal template \
+             name; a screen that shows data is `.screen(\"/path\", \"name\", loader)`"
+                .to_owned(),
+        );
+    }
+    let screen = screen_name(&call.args[1])?;
+    let handler = screen.replace('-', "_");
+    if syn::parse_str::<syn::Ident>(&handler).is_err() {
+        return Err(format!(
+            "the page `{screen}` names its route, so it must be a Rust name; rename the screen"
+        ));
+    }
+    let handler = vec![BUILT_IN_ROOT.to_owned(), PAGE.to_owned(), handler];
+    Ok(Route {
+        screen: Some(screen),
+        ..new_route(Method::Get, path_of(&call.args[0])?, handler, line)
+    })
+}
+
+fn screen_name(expression: &Expr) -> Result<String, String> {
+    string_literal(expression)
         .filter(|name| is_plain_name(name))
         .ok_or_else(|| {
             "the screen name must be a string literal of letters, digits, `_` and `-`, naming \
              `screens/<name>.html` beside this file"
                 .to_owned()
-        })?;
-    let mut route = page_route(call, line)?;
-    route.screen = Some(screen);
-    Ok(route)
+        })
 }
 
 pub(crate) fn page_route(call: &ExprMethodCall, line: usize) -> Result<Route, String> {
@@ -662,6 +744,40 @@ mod tests {
         );
         assert_eq!(routes[0].screen.as_deref(), Some("order_line_index"));
         assert_eq!(routes[2].screen, None);
+    }
+
+    #[test]
+    fn an_action_saying_nothing_shows_the_nearest_screen_above_it() {
+        let routes = read(
+            "routes.screen(\"/orders\", \"orders\", queries::list);\n\
+             routes.screen(\"/orders/{order}\", \"order\", queries::show).signed();\n\
+             routes.post(\"/orders\", actions::place);\n\
+             routes.post(\"/orders/{order}/pay\", actions::pay);\n\
+             routes.post(\"/orders/{order}/note\", actions::note).then_reply();\n\
+             routes.post(\"/carts\", actions::fill);\n\
+             routes.queue(\"/orders/export\", jobs::export);",
+        );
+
+        let then: Vec<Option<Then>> = routes[2..].iter().map(|route| route.then.clone()).collect();
+        let orders = Some(Then::Nearest("orders".to_owned()));
+        assert_eq!(
+            then,
+            [orders.clone(), orders, Some(Then::Reply), None, None]
+        );
+    }
+
+    #[test]
+    fn a_page_names_its_screen_and_no_handler() {
+        let routes = read("routes.page(\"/about\", \"about-us\");");
+        let source =
+            "pub fn routes(routes: &mut Routes<Console>) { routes.page(\"/\", \"home\", show); }";
+        let syntax = syn::parse_file(source).unwrap();
+        let error = read_routes(Path::new("routes.rs"), &syntax, Vec::new(), &[]).unwrap_err();
+
+        assert_eq!(shown(&routes), ["GET /about sofie::page::about_us"]);
+        assert_eq!(routes[0].screen.as_deref(), Some("about-us"));
+        assert!(routes[0].is_page() && !routes[0].is_resource());
+        assert!(error.message.contains("`.screen("), "{error}");
     }
 
     #[test]

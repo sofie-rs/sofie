@@ -8,12 +8,12 @@ export interface Committed {
   version: number;
 }
 
-export interface NoteDraft {
+export interface CreateNote {
   title: string;
   body: string;
 }
 
-export interface WriteNote {
+export interface NoteDraft {
   title: string;
   body: string;
 }
@@ -41,7 +41,7 @@ export interface Endpoints {
     method: "POST";
     path: "/notes";
     parameters: {};
-    input: WriteNote;
+    input: CreateNote;
     output: Committed;
   };
 }

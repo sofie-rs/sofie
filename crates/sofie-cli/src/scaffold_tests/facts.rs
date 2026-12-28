@@ -4,7 +4,7 @@ use sofie_check::Screens;
 use sofie_model::naming::{snake_case, stored_name};
 use sofie_model::{Aggregate, App, Module};
 
-use super::requests::{Making, Requests, writes_factory};
+use super::requests::{Making, Requests};
 use super::route_facts;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,7 +65,7 @@ const VALUES: [(&str, &str); 19] = [
 pub(super) fn needs_value_fixtures(module: &Module) -> bool {
     let code = &module.code;
     code.aggregates.iter().any(|aggregate| {
-        !writes_factory(&aggregate.file) && !code.values_in(&aggregate.fields).is_empty()
+        !aggregate.writes_factory() && !code.values_in(&aggregate.fields).is_empty()
     })
 }
 
@@ -202,7 +202,7 @@ fn aggregate_facts(requests: &Requests, aggregate: &Aggregate, facts: &mut Modul
     let name = &aggregate.name;
     let snake = snake_case(name);
     let path = requests.path(aggregate);
-    let derived = !writes_factory(&aggregate.file);
+    let derived = !aggregate.writes_factory();
     facts.facts.push(Fact {
         subject: name.clone(),
         text: format!("schema {name}"),

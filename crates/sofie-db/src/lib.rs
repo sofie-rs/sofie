@@ -87,6 +87,7 @@ mod shield;
 #[cfg(feature = "soft-delete")]
 mod soft_delete;
 mod sql;
+mod state;
 mod statement;
 #[cfg(feature = "streams")]
 mod stream;
@@ -153,6 +154,7 @@ pub use seam::{
 };
 pub use selection::Selected;
 pub use sofie_core::Uuid;
+pub use state::{State, advance};
 #[cfg(feature = "streams")]
 pub use stream::Stream;
 pub use trace::traced_statement;

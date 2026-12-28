@@ -252,6 +252,7 @@ pub fn aggregate(name: &str, fields: Vec<FieldDeclaration>, file: impl Into<Path
         exposed: Vec::new(),
         owner: None,
         owner_on_struct: false,
+        state: None,
         doc: None,
         file: file.into(),
         line: 1,

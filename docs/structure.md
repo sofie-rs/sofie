@@ -134,7 +134,7 @@ modules/
       lib.rs
       module.rs               manifest: the module declares itself
       wiring.rs               generated: what the manifest spreads (routes, jobs, migrations)
-      config.rs               its configuration and the environment keys behind it
+      config.rs               optional; its configuration and the environment keys behind it
       order/                  one folder per aggregate
         mod.rs                the struct (its schema) and its methods
         factory.rs            optional; the only code that may construct an Order
@@ -981,6 +981,27 @@ translation keys for labels, form options and badge tones. A status
 enum with `#[to]` is a state machine: the unit of work refuses a save that
 moves along an edge it does not list, whichever code made the change.
 
+A move that only changes the status needs neither a method nor an action:
+
+```rust
+#[derive(Default, Enum)]
+pub enum OrderStatus {
+    #[default]
+    #[to(Paid, action = pay, raises = OrderPaid)]
+    #[to(Cancelled)]
+    Pending,
+    …
+}
+```
+
+`action = pay` writes `pub async fn pay(order: Order) -> Result<Order>` beside
+the enum, routed as `routes.post("/orders/{order}/pay", crate::order::pay)`,
+for the aggregate holding the enum in its `#[state]` field. It moves only from
+the states naming it: several may name one action, with the same target and
+event. `raises = OrderPaid` raises the event made by the module's
+`impl From<&Order> for OrderPaid`. A move that takes a reason, reads another
+record or checks a rule is written by hand, listed as a bare `#[to(Cancelled)]`.
+
 ### DTOs
 
 Most DTOs are never written:
@@ -1008,10 +1029,13 @@ Most DTOs are never written:
   parameters with `.with_query("near", &value)`.
 - An aggregate whose module writes no `factory.rs` derives, with the `sofie`
   feature `factories`, `CreateProduct` (every stored field but the
-  `#[owner]`, which the area gives), `UpdateProduct` (the same type) and the
+  `#[owner]`, which the area gives, and the `#[state]`, which starts at its
+  enum's default), `UpdateProduct` (the same type) and the
   `Create` and `Update` traits applying them (D6). Writing `factory.rs`
   replaces both: a module with a rule of creation writes its own changes
-  too. Every field type must then be readable from input.
+  too. Every field type must then be readable from input. An action creates
+  with it: `Product::create(input, account)`, and `Product::create(input, ())`
+  for a record without an owner.
 - A read model (`OrderSummary`) is the output DTO of the queries that select it.
 - Fields marked `#[expose]` become the contract DTO other modules receive:
   `sofie gen` writes `pub struct Order { pub id: sofie::db::Uuid, … }` into the
@@ -2137,7 +2161,7 @@ and lists `<path>/app` and `<path>/modules/*` in that workspace's members,
 declaring `sofie` and `sofie-cli` there when missing (a checkout by a relative
 path); its crates inherit what the workspace declares and state the rest;
 `sofie new module <name>`, run in an app, adds the module with its manifest,
-contract crate, config, a `web` area with an empty `routes.rs` and a
+contract crate, a `web` area with an empty `routes.rs` and a
 `screens/` folder, and folders for migrations and translations, then makes
 the app depend on it, listing `modules/*/contract` in the workspace that owns
 the app. Both end by running `sofie gen`, so the result passes
@@ -3119,7 +3143,8 @@ pub fn routes(routes: &mut Routes<Web>) {
 | `Route::get(…)` and friends | `routes.get(…)`; a query or screen only under `get`, an action never under `get`, checked by `sofie gen`; a GET (and HEAD) handler resolves in `ReadContext` and cannot take a write-side argument or return a writable outcome, a compile error and `sofie check`'s `writing-get` (docs/core.md, Handlers) |
 | `Route::resource(…)` | `routes.resource::<A>()`: screens from the aggregate's field metadata, writes through the factory and the aggregate's methods |
 | Route model binding | A `{order}` segment binds the handler's `Order` argument (an action's) or a read model of `Order` (a GET's), loaded through the area's scope: another owner's record or a child outside its parent is a 404 |
-| `Route::view(…)` | `routes.screen(…)` and `routes.island(…)`, each fed by its loader |
+| `Route::view(…)` | `routes.page("/about", "about")`, a screen that binds no data; `routes.screen(…)` and `routes.island(…)` are fed by a loader |
+| A redirect back after an action | What an action that names no answer does: it refreshes the nearest screen at its path or above (see below); `.then_screen(…)` names another, `.then_reply()` answers everyone with the reply |
 | `redirect()->route(…)` after an action | `.then_redirect("/orders/{id}")`: a form posted without JavaScript is redirected, htmx navigates, JSON gets the reply; each `{name}` is the route's path parameter or else the reply's field |
 | `return back()->withErrors(…)->withInput()` | A refused form without JavaScript comes back on the page at the action's path; `.on_refused("new_order")` names another screen of the area instead, checked at start like `then_screen` |
 | `->name('…')` | Derived: `<module>.<area>.<handler>`, such as `order.customer.cancel_order`, one per route by rule; builders such as `order_contract::routes::customer::cancel_order(order_id)` return a `RoutePath` (method and filled path) and take a segment named after one of the module's aggregates as that aggregate's `Id` (the contract cannot name the type, so the builder is generic and `sofie::http::require_aggregate` fails the build for any other aggregate's id) and any other segment as `impl Display`; written into the contract's `src/gen/mod.rs` and exported by its `pub use r#gen::routes;` |
@@ -3129,6 +3154,15 @@ pub fn routes(routes: &mut Routes<Web>) {
 | `route:cache` | Nothing to cache: the router is built once at boot |
 | `route:list` | `sofie routes`: area, method, path, name, handler, permission (in a `Permitted` area), feature flag, owner scope and modifiers, by area and path. Rows come from app modules and from the framework packages the app depends on (sofie-identity, sofie-tenancy, sofie-content). Each package lists its routes in a `ROUTES` table its root re-exports, read without compiling and filtered by its enabled features. A row is served where the app's code mounts that function (`.area("<crate>", <crate>::<function>::<Area>)`) or where the package's own `Module` mounts it, and is named `<crate>.<area>.<handler>`. Package routes also take part in the route-conflict check |
 | Duplicate paths found at runtime, the last one winning | Found by `sofie gen`, across every module in the area |
+
+An action that names no answer shows a browser the nearest screen of its module
+and area at its own path or above it: `POST /orders/{order}/pay` shows
+`/orders/{order}`, or `/orders` when there is none. A form posted without
+JavaScript is redirected there (303). htmx gets the element the form or button
+targets, or navigates to the screen when it targets none or the screen does not
+render it. JSON callers get the reply, as with every `then_…`. The area's front
+page counts only for an action at that very path, and a signed screen only for
+a signed action at its path. Without such a screen everyone gets the reply.
 
 What the modifiers do:
 

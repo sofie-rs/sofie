@@ -104,7 +104,7 @@ impl Api {
         let sites: Vec<RouteSite> = app
             .route_sites()
             .into_iter()
-            .filter(|site| !site.route.is_resource() && site.route.webhook.is_none())
+            .filter(|site| !site.route.is_built_in() && site.route.webhook.is_none())
             .collect();
         for site in &sites {
             let endpoint = api.endpoint(app, site);
@@ -335,6 +335,7 @@ mod tests {
                 from: None,
                 fields: vec![field("text", "String", 2), field("pinned", "bool", 3)],
                 unconstrained: Vec::new(),
+                creates: false,
                 file: "shop/modules/order/src/actions.rs".into(),
                 line: 1,
             },
@@ -344,6 +345,7 @@ mod tests {
                 from: None,
                 fields: vec![field("text", "String", 2), field("days", "Option<u32>", 3)],
                 unconstrained: Vec::new(),
+                creates: false,
                 file: "shop/modules/order/src/queries.rs".into(),
                 line: 1,
             },

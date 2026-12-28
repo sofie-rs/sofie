@@ -1,5 +1,3 @@
-pub mod factory;
-
 use sofie::prelude::*;
 use sofie_tenancy::OrganizationId;
 
@@ -12,29 +10,25 @@ pub struct Task {
     organization: OrganizationId,
     #[length(min = 1, max = 120)]
     title: String,
+    #[state]
     status: TaskStatus,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Enum)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Enum)]
 pub enum TaskStatus {
-    #[to(Done)]
+    #[default]
+    #[to(Done, action = complete_task, raises = TaskCompleted)]
     Open,
-    #[to(Open)]
+    #[to(Open, action = reopen_task)]
     Done,
 }
 
-impl Task {
-    pub fn complete(&mut self) -> Result<()> {
-        self.status = self.status.to(TaskStatus::Done, "status")?;
-        self.meta.raise(TaskCompleted {
-            task: self.id().uuid(),
-            organization: self.organization.uuid(),
-            title: self.title.clone(),
-        })
-    }
-
-    pub fn reopen(&mut self) -> Result<()> {
-        self.status = self.status.to(TaskStatus::Open, "status")?;
-        Ok(())
+impl From<&Task> for TaskCompleted {
+    fn from(task: &Task) -> Self {
+        Self {
+            task: task.id().uuid(),
+            organization: task.organization.uuid(),
+            title: task.title.clone(),
+        }
     }
 }

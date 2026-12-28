@@ -226,14 +226,17 @@ fn route_error(route: &Route, problem: impl std::fmt::Display) -> Error {
 #[cfg(feature = "engine")]
 fn page_of(route: &Route, routes: &[Route], screens: &Screens) -> Result<Option<ScreenRoute>> {
     match &route.view {
-        View::Json | View::Document(_) => Ok(None),
+        View::Json | View::Unsaid | View::Document(_) => Ok(None),
+        View::Above(path) => Ok(page_at(route, path, routes)),
         View::Screen(screen) => require_loaded(route, &screen.key, screens).map(|()| None),
         View::Refresh(refresh) => {
             #[cfg(feature = "signed-links")]
             require_signed_page_at_own_path(route, &refresh.screen, routes)?;
             screen_route_for(route, &refresh.screen, routes, screens, "refreshes").map(Some)
         }
-        View::Redirect(_) | View::Follow | View::RedirectOrFollow(_) => Ok(page_at(route, routes)),
+        View::Redirect(_) | View::Follow | View::RedirectOrFollow(_) => {
+            Ok(page_at(route, &route.path, routes))
+        }
     }
 }
 
@@ -243,7 +246,7 @@ fn form_page_of(route: &Route, routes: &[Route], screens: &Screens) -> Result<Op
         return screen_route_for(route, key, routes, screens, "shows when refused").map(Some);
     }
     Ok(match &route.view {
-        View::Refresh(_) => page_at(route, routes),
+        View::Refresh(_) | View::Above(_) => page_at(route, &route.path, routes),
         _ => None,
     })
 }
@@ -325,11 +328,11 @@ fn may_show(action: &Route, page: &Route) -> bool {
 }
 
 #[cfg(feature = "engine")]
-fn page_at(route: &Route, routes: &[Route]) -> Option<ScreenRoute> {
+fn page_at(route: &Route, path: &str, routes: &[Route]) -> Option<ScreenRoute> {
     routes.iter().find_map(|candidate| match &candidate.view {
         View::Screen(screen)
             if candidate.method == Method::GET
-                && candidate.path == route.path
+                && candidate.path == path
                 && may_show(route, candidate) =>
         {
             Some(screen_route(candidate, screen))

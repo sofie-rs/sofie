@@ -452,7 +452,9 @@ fn json_shape(kind: &Kind) -> Option<String> {
 
 fn shown_screens(site: &RouteSite) -> Vec<String> {
     let mut named: Vec<&String> = site.route.screen.iter().collect();
-    if let Some(sofie_model::Then::Screen { screen, .. }) = &site.route.then {
+    if let Some(sofie_model::Then::Screen { screen, .. } | sofie_model::Then::Nearest(screen)) =
+        &site.route.then
+    {
         named.push(screen);
     }
     if let Some(function) = site.module.code.function(&site.route.handler) {
@@ -1273,6 +1275,7 @@ mod tests {
                 field("at", "LocalDateTime", 12),
             ],
             unconstrained: Vec::new(),
+            creates: false,
             file: PathBuf::from(actions),
             line: 7,
         }];
@@ -1423,6 +1426,7 @@ mod tests {
             from: None,
             fields: vec![field("total", "Money", 8)],
             unconstrained: Vec::new(),
+            creates: false,
             file: PathBuf::from(actions),
             line: 7,
         }];
@@ -1464,6 +1468,7 @@ mod tests {
             from: None,
             fields: vec![field("text", "String", 2), field("days", "Option<u32>", 3)],
             unconstrained: Vec::new(),
+            creates: false,
             file: "shop/modules/order/src/pages.rs".into(),
             line: 1,
         }];

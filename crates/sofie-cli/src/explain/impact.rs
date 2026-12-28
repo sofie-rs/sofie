@@ -59,6 +59,9 @@ pub(super) fn screen(area: &AreaContribution, stem: &str, sites: &[RouteSite]) -
                 "    action {} (refreshes `#{fragment}`)",
                 site.name()
             )),
+            Some(Then::Nearest(screen)) if screen == stem => {
+                Some(format!("    action {} (shows it again)", site.name()))
+            }
             _ => None,
         })
         .collect();

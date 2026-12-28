@@ -131,7 +131,7 @@ impl App {
     ) -> Self {
         let mut routes = Routes::new(module);
         define(&mut routes);
-        self.routes.extend(routes.added);
+        crate::unsaid::settle::<A>(routes.added, &mut self.routes);
         #[cfg(feature = "islands")]
         self.islands.extend(routes.islands);
         self

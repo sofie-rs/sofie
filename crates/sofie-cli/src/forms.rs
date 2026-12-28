@@ -59,9 +59,5 @@ fn posted_input(app: &App, post: &str) -> Option<String> {
     let site = app.posted_route(post)?;
     let code = &site.module.code;
     let input = code.input_of(code.function(&site.route.handler)?)?;
-    Some(format!(
-        "{}::{}",
-        site.module.krate.crate_name,
-        input.path.join("::")
-    ))
+    Some(input.type_path(&site.module.krate.crate_name))
 }

@@ -20,6 +20,7 @@ fn pick_input() -> InputDeclaration {
             field("note", "Option<String>", 4),
         ],
         unconstrained: Vec::new(),
+        creates: false,
         file: PathBuf::from("modules/order/src/actions.rs"),
         line: 2,
     }

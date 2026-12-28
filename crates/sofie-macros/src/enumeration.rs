@@ -1,8 +1,8 @@
 use proc_macro2::{Ident, TokenStream};
-use quote::{quote, quote_spanned};
+use quote::{ToTokens as _, quote, quote_spanned};
 use syn::ext::IdentExt;
-use syn::punctuated::Punctuated;
-use syn::{Data, DeriveInput, Fields, Token, Variant};
+use syn::spanned::Spanned;
+use syn::{Attribute, Data, DeriveInput, Fields, Path, Token, Variant};
 
 use crate::case::screaming_snake_case;
 use crate::serialize::serde_impls;
@@ -11,7 +11,18 @@ use crate::shape::{attributes_named, reject_generics};
 struct State<'a> {
     ident: &'a Ident,
     name: String,
-    next: Option<Vec<Ident>>,
+    next: Option<Vec<Move>>,
+}
+
+struct Move {
+    target: Ident,
+    action: Option<Action>,
+}
+
+#[derive(Clone)]
+struct Action {
+    name: Ident,
+    raises: Option<Path>,
 }
 
 pub(crate) fn derive(input: &DeriveInput) -> syn::Result<TokenStream> {
@@ -33,12 +44,13 @@ pub(crate) fn derive(input: &DeriveInput) -> syn::Result<TokenStream> {
     let variants = variants_impl(ident, &states);
     let conversions = conversion_impls(ident, &states);
     let present = present_impl(ident, &states);
+    let actions = action_functions(input, &states)?;
     #[cfg(feature = "fixtures")]
     let present = {
         let fixture = crate::fixture::enum_fixture(ident);
         quote!(#present #fixture)
     };
-    Ok(quote! { #variants #conversions #present })
+    Ok(quote! { #variants #conversions #present #actions })
 }
 
 fn state(variant: &Variant) -> syn::Result<State<'_>> {
@@ -71,25 +83,69 @@ fn check_tone(variant: &Variant) -> syn::Result<()> {
 
 const TONES: [&str; 5] = ["neutral", "info", "success", "warning", "danger"];
 
-fn transition_targets(variant: &Variant) -> syn::Result<Option<Vec<Ident>>> {
-    let mut attributes = attributes_named(&variant.attrs, "to");
-    let Some(attribute) = attributes.next() else {
+fn transition_targets(variant: &Variant) -> syn::Result<Option<Vec<Move>>> {
+    let mut attributes = attributes_named(&variant.attrs, "to").peekable();
+    if attributes.peek().is_none() {
         return Ok(None);
-    };
-    if let Some(repeated) = attributes.next() {
-        return Err(syn::Error::new_spanned(
-            repeated,
-            "list every transition in one `#[to(…)]`",
-        ));
     }
-    let targets = attribute.parse_args_with(Punctuated::<Ident, Token![,]>::parse_terminated)?;
+    let mut moves: Vec<Move> = Vec::new();
+    for attribute in attributes {
+        for listed in moves_of(attribute)? {
+            if moves.iter().any(|earlier| earlier.target == listed.target) {
+                return Err(syn::Error::new_spanned(
+                    &listed.target,
+                    format!("`{}` is listed twice for this variant", listed.target),
+                ));
+            }
+            moves.push(listed);
+        }
+    }
+    Ok(Some(moves))
+}
+
+fn moves_of(attribute: &Attribute) -> syn::Result<Vec<Move>> {
+    let mut targets = Vec::new();
+    let mut action = None;
+    let mut raises = None;
+    attribute.parse_nested_meta(|meta| {
+        if meta.path.is_ident("action") && meta.input.peek(Token![=]) {
+            action = Some(meta.value()?.call(Ident::parse_any)?);
+        } else if meta.path.is_ident("raises") && meta.input.peek(Token![=]) {
+            raises = Some(meta.value()?.parse::<Path>()?);
+        } else {
+            targets.push(meta.path.require_ident()?.clone());
+        }
+        Ok(())
+    })?;
     if targets.is_empty() {
         return Err(syn::Error::new_spanned(
             attribute,
             "`#[to(…)]` needs at least one variant; leave it out for a terminal state",
         ));
     }
-    Ok(Some(targets.into_iter().collect()))
+    let action = match (action, raises) {
+        (Some(name), raises) => Some(Action { name, raises }),
+        (None, Some(raises)) => {
+            return Err(syn::Error::new_spanned(
+                raises,
+                "`raises` is the event of a move's `action`; a method written by hand raises its own",
+            ));
+        }
+        (None, None) => None,
+    };
+    if action.is_some() && targets.len() > 1 {
+        return Err(syn::Error::new_spanned(
+            attribute,
+            "an `action` makes one move; give each target with one a `#[to(…)]` of its own",
+        ));
+    }
+    Ok(targets
+        .into_iter()
+        .map(|target| Move {
+            target,
+            action: action.clone(),
+        })
+        .collect())
 }
 
 /// `HttpError` and `HTTPError` both store as `HTTP_ERROR`, so one would read back as the other.
@@ -112,8 +168,8 @@ fn check_names(states: &[State]) -> syn::Result<()> {
 }
 
 fn check_targets(states: &[State]) -> syn::Result<()> {
-    let targets = states.iter().flat_map(|state| state.next.iter().flatten());
-    for target in targets {
+    let moves = states.iter().flat_map(|state| state.next.iter().flatten());
+    for Move { target, .. } in moves {
         if !states.iter().any(|state| state.ident == target) {
             return Err(syn::Error::new_spanned(
                 target,
@@ -135,7 +191,7 @@ fn variants_impl(ident: &Ident, states: &[State]) -> TokenStream {
             .next
             .iter()
             .flatten()
-            .map(move |to| quote! { (Self::#from, Self::#to) })
+            .map(move |Move { target, .. }| quote! { (Self::#from, Self::#target) })
     });
     let spanned_ident = quote_spanned!(ident.span() => #ident);
     quote! {
@@ -194,13 +250,96 @@ fn moves(ident: &Ident, states: &[State]) -> TokenStream {
             .next
             .iter()
             .flatten()
-            .map(|target| screaming_snake_case(&target.unraw().to_string()));
+            .map(|listed| screaming_snake_case(&listed.target.unraw().to_string()));
         quote!(Self::#variant => &::sofie::core::moves::Targets { of: #path, states: &[#(#targets),*] })
     });
     quote! {
         const MOVES: ::core::option::Option<::sofie::core::moves::Moves<Self>> =
             ::core::option::Option::Some(|value| ::core::option::Option::Some(match value { #(#arms,)* }));
     }
+}
+
+struct Handler<'a> {
+    action: &'a Action,
+    from: Vec<&'a str>,
+    target: &'a Ident,
+}
+
+/// States sharing an action's name share its handler, so they must agree on what it does.
+fn handlers<'a>(states: &'a [State]) -> syn::Result<Vec<Handler<'a>>> {
+    let mut handlers: Vec<Handler<'a>> = Vec::new();
+    for state in states {
+        for Move { target, action } in state.next.iter().flatten() {
+            let Some(action) = action else { continue };
+            let Some(earlier) = handlers
+                .iter_mut()
+                .find(|handler| handler.action.name == action.name)
+            else {
+                handlers.push(Handler {
+                    action,
+                    from: vec![&state.name],
+                    target,
+                });
+                continue;
+            };
+            if earlier.target != target || raised(earlier.action) != raised(action) {
+                return Err(syn::Error::new_spanned(
+                    &action.name,
+                    format!(
+                        "`{}` is one action, so each state naming it moves to the same variant \
+                         and raises the same event",
+                        action.name
+                    ),
+                ));
+            }
+            earlier.from.push(&state.name);
+        }
+    }
+    Ok(handlers)
+}
+
+fn raised(action: &Action) -> Option<String> {
+    action
+        .raises
+        .as_ref()
+        .map(|event| event.to_token_stream().to_string())
+}
+
+fn action_functions(input: &DeriveInput, states: &[State]) -> syn::Result<TokenStream> {
+    let (ident, vis) = (&input.ident, &input.vis);
+    let functions = handlers(states)?.into_iter().map(|handler| {
+        let Handler {
+            action: Action { name, raises },
+            from,
+            target,
+        } = handler;
+        let doc = format!("Moves the record to `{target}`.");
+        let record = quote_spanned!(ident.span() => <#ident as ::sofie::db::State>::Record);
+        let raise = raises.as_ref().map(|event| {
+            let event = quote_spanned!(event.span() => <#event as ::core::convert::From<&#record>>::from(&*record));
+            quote! {
+                let event = #event;
+                ::sofie::db::Aggregate::meta_mut(record).raise(event)?;
+            }
+        });
+        quote! {
+            #[doc = #doc]
+            #[allow(clippy::unused_async, unused_variables)]
+            #vis async fn #name(record: #record) -> ::sofie::core::Result<#record> {
+                ::sofie::db::advance(
+                    record,
+                    |record| record.sofie_state(),
+                    &[#(#from),*],
+                    #ident::#target,
+                    |record| {
+                        #raise
+                        ::core::result::Result::Ok(())
+                    },
+                )
+            }
+        }
+    });
+    Ok(quote!(#(#functions)*))
 }
 
 fn present_impl(ident: &Ident, states: &[State]) -> TokenStream {
@@ -231,5 +370,54 @@ mod tests {
             error.to_string(),
             "`HttpError` and `HTTPError` both store as `HTTP_ERROR`; rename one"
         );
+    }
+
+    fn refusal(input: &DeriveInput) -> String {
+        derive(input)
+            .expect_err("the derive refuses it")
+            .to_string()
+    }
+
+    #[test]
+    fn states_sharing_an_action_share_its_handler() {
+        let input: DeriveInput = syn::parse_quote! {
+            pub enum Status {
+                #[to(Paid, action = pay, raises = OrderPaid)]
+                #[to(Cancelled, action = cancel)]
+                Pending,
+                #[to(Cancelled, action = cancel)]
+                Paid,
+                Cancelled,
+            }
+        };
+        let expanded = derive(&input).unwrap().to_string();
+
+        assert_eq!(expanded.matches("async fn cancel").count(), 1);
+        assert!(
+            expanded.contains("& [\"PENDING\" , \"PAID\"]"),
+            "{expanded}"
+        );
+        assert_eq!(expanded.matches("async fn pay").count(), 1);
+    }
+
+    #[test]
+    fn a_move_that_says_two_things_is_refused() {
+        let two_targets = refusal(&syn::parse_quote! {
+            enum Status { #[to(Paid, Cancelled, action = pay)] Pending, Paid, Cancelled }
+        });
+        let twice = refusal(&syn::parse_quote! {
+            enum Status { #[to(Paid)] #[to(Paid, action = pay)] Pending, Paid }
+        });
+        let event_alone = refusal(&syn::parse_quote! {
+            enum Status { #[to(Paid, raises = OrderPaid)] Pending, Paid }
+        });
+        let two_ends = refusal(&syn::parse_quote! {
+            enum Status { #[to(Paid, action = go)] Pending, #[to(Pending, action = go)] Paid }
+        });
+
+        assert!(two_targets.contains("makes one move"), "{two_targets}");
+        assert!(twice.contains("listed twice"), "{twice}");
+        assert!(event_alone.contains("`raises`"), "{event_alone}");
+        assert!(two_ends.contains("one action"), "{two_ends}");
     }
 }

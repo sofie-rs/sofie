@@ -9,8 +9,8 @@ use sofie_model::testing::{
 use sofie_model::{
     Aggregate, App, Cadence, ContractMethod, ContractTrait, Dependency, EnumDeclaration,
     FieldDeclaration, Function, Gateway, GatewayAdapter, Identity, Job, Listener, Method, Modifier,
-    Module, ModuleConfig, RawSql, ReadModel, RemoteModule, Route, Schedule, ScreenOverride,
-    ScreenRender, Source, Then, Tier, WallClock,
+    Module, ModuleConfig, MoveAction, RawSql, ReadModel, RemoteModule, Route, Schedule,
+    ScreenOverride, ScreenRender, Source, Then, Tier, WallClock,
 };
 use support::{Fixture, manifest_dependencies};
 
@@ -437,6 +437,74 @@ fn a_resource_s_routes_are_served_by_the_framework_and_need_no_handler_or_templa
     let findings = check(&fixture.app(vec![module]));
 
     assert_eq!(rule_lines(&findings), []);
+}
+
+#[test]
+fn a_page_needs_its_template_and_binds_nothing() {
+    let routes = vec![
+        screen("/about", "about", "sofie::page::about", 1),
+        screen("/orders", "orders", "sofie::page::orders", 2),
+        screen("/terms", "terms", "sofie::page::terms", 3),
+    ];
+    let fixture = Fixture::new();
+    let module = fixture.module_with_screens(
+        routes,
+        &[
+            ("about", "<Section title=\"About\"></Section>\n"),
+            (
+                "orders",
+                "<Section title=\"Orders\">{data.total}</Section>\n",
+            ),
+        ],
+    );
+
+    let findings = check(&fixture.app(vec![module]));
+
+    let messages: Vec<&str> = findings.iter().map(|one| one.message.as_str()).collect();
+    assert_eq!(findings.len(), 2, "{messages:?}");
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.contains("`.page(…)` gives screen `orders` no data")),
+        "{messages:?}"
+    );
+    assert!(
+        messages.iter().any(|message| message.contains("terms")),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn an_action_written_on_a_status_enum_is_routed_from_beside_it() {
+    let mut order = module_with_routes(
+        "order",
+        "web",
+        vec![
+            route(Method::Post, "/orders/{order}/pay", "order::pay", 1),
+            route(Method::Get, "/orders/{order}/pay", "order::pay", 2),
+        ],
+    );
+    order
+        .code
+        .functions
+        .push(function("order::pay", "Order", &[]));
+    order.code.moves.push(MoveAction {
+        path: vec!["order".to_owned(), "pay".to_owned()],
+        state: "OrderStatus".to_owned(),
+        to: "Paid".to_owned(),
+        raises: None,
+        file: PathBuf::from("modules/order/src/order.rs"),
+        line: 1,
+    });
+
+    let findings = check(&app_with(vec![order]));
+
+    let misrouted: Vec<usize> = findings
+        .iter()
+        .filter(|one| one.rule.name() == "route-kind")
+        .map(|one| one.line)
+        .collect();
+    assert_eq!(misrouted, [2]);
 }
 
 #[test]
@@ -2251,6 +2319,7 @@ fn input_derived_from_an_aggregate_keeps_what_the_database_holds() {
             constrained("stock", "i64", &["range"], 9),
         ],
         unconstrained: Vec::new(),
+        creates: false,
         file: PathBuf::from("modules/catalog/src/actions.rs"),
         line: 7,
     }];

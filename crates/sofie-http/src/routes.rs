@@ -14,6 +14,9 @@ pub(crate) const BODY_LIMIT: usize = 64 * 1024;
 #[derive(Clone)]
 pub(crate) enum View {
     Json,
+    Unsaid,
+    #[cfg(feature = "engine")]
+    Above(String),
     #[cfg(feature = "engine")]
     Screen(ScreenView),
     #[cfg(feature = "engine")]
@@ -249,7 +252,7 @@ macro_rules! actions {
             H: Call<RequestContext<A>, Args, Outcome: Send>,
         {
             let endpoint = endpoint(handler);
-            ActionRoute::new(self.push(Method::$method, path, endpoint, View::Json, RouteRules::default()))
+            ActionRoute::new(self.push(Method::$method, path, endpoint, View::Unsaid, RouteRules::default()))
         }
     )*};
 }
@@ -298,6 +301,12 @@ impl<A: Area> Routes<A> {
         });
         let endpoint = loader_endpoint(loader);
         PageRoute::new(self.push(Method::GET, path, endpoint, view, RouteRules::default()))
+    }
+
+    /// A screen that binds no data, so it takes no loader.
+    #[cfg(feature = "engine")]
+    pub fn page(&mut self, path: &str, name: &str) -> PageRoute<'_, A> {
+        self.screen(path, name, crate::unsaid::no_data)
     }
 
     pub(crate) fn push(
@@ -354,6 +363,7 @@ impl<A: Area> ActionRoute<'_, A> {
         self.rule(|rules| rules.idempotent = true)
     }
 
+    /// Refreshes `fragment` of screen `name`, not the nearest screen at the action's path or above.
     /// JSON callers still get the action's reply.
     #[cfg(feature = "engine")]
     pub fn then_screen(&mut self, name: &str, fragment: &str) {
@@ -362,6 +372,10 @@ impl<A: Area> ActionRoute<'_, A> {
             fragment: fragment.to_owned(),
         };
         self.route.view = View::Refresh(refresh);
+    }
+
+    pub fn then_reply(&mut self) {
+        self.route.view = View::Json;
     }
 
     /// A form refused without JavaScript comes back filled in on screen `name` of this area.

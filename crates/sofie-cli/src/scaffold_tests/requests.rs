@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use sofie_check::Screens;
 use sofie_model::naming::{RouteSite, bound_aggregate, path_parameters, snake_case};
 use sofie_model::{Aggregate, App, KnownArea, Method, Module};
@@ -107,7 +105,7 @@ impl Requests<'_> {
         let created = path_parameters(&site.route.path)
             .into_iter()
             .filter_map(|parameter| bound_aggregate(self.module, parameter))
-            .filter(|aggregate| writes_factory(&aggregate.file))
+            .filter(|aggregate| aggregate.writes_factory())
             .filter_map(|aggregate| {
                 self.creating_route(&aggregate.name, Some(&site.area.area))?
                     .permission(self.app)
@@ -148,7 +146,7 @@ impl Requests<'_> {
         variable: &str,
     ) -> Option<String> {
         let aggregate = bound_aggregate(self.module, parameter)?;
-        if !writes_factory(&aggregate.file) {
+        if !aggregate.writes_factory() {
             let owner = if aggregate.is_owned() {
                 format!(".owned_by({principal}.id())")
             } else {
@@ -176,9 +174,8 @@ impl Requests<'_> {
             .and_then(|function| code.input_of(function));
         match input {
             Some(input) => format!(
-                ".json(&sofie_testing::fixture_input::<{}::{}>(&app))",
-                self.crate_name(),
-                input.path.join("::")
+                ".json(&sofie_testing::fixture_input::<{}>(&app))",
+                input.type_path(self.crate_name())
             ),
             None => ".accept_json()".to_owned(),
         }
@@ -301,15 +298,4 @@ pub(super) fn principal(app: &App, area: &KnownArea, variable: &str) -> Option<S
     } else {
         format!("let {variable} = sofie_testing::TestPrincipal::<{path}>::fresh(&app);\n")
     })
-}
-
-pub(super) fn writes_factory(file: &Path) -> bool {
-    let is_root = file
-        .file_stem()
-        .is_some_and(|stem| stem == "mod" || stem == "lib" || stem == "main");
-    let folder = match file.parent() {
-        Some(parent) if is_root => parent.to_path_buf(),
-        _ => file.with_extension(""),
-    };
-    folder.join("factory.rs").is_file() || folder.join("factory").join("mod.rs").is_file()
 }

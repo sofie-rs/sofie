@@ -315,8 +315,8 @@ pub const NEW_COMMANDS: &[NewCommand] = &[
                       `owned` (a sofie-identity `Account`, on its own records) or `permitted` \
                       (sofie-identity's `Permitted`, each route with its permission) or \
                       `organization` (a sofie-tenancy `Organization`, entered from the `member` \
-                      area's list of organizations, whose routes and the area's are mounted in the \
-                      app's `app`). Its first page is a `get /home` with a screen in `src/areas/<name>/`, where members \
+                      area's list of organizations, whose routes and the area's join each area's \
+                      `mount(…)`). Its first page is a `get /home` with a screen in `src/areas/<name>/`, where members \
                       land after signing in. An area members sign in to makes the contract and \
                       the app depend on sofie-identity, whose module and sign-in routes the \
                       wiring then adds. Then `sofie gen` and `sofie check`.",

@@ -1927,6 +1927,50 @@ fn a_prefix_without_its_leading_slash_or_ending_in_one_is_a_finding() {
 }
 
 #[test]
+fn an_area_mounts_only_route_functions_the_app_has() {
+    let mut order = module_with_routes("order", "member", Vec::new());
+    define_area(&mut order, "member");
+    order.contract_declares_gen = true;
+    let mount = |function: &str| sofie_model::AreaMount {
+        function: function.split("::").map(str::to_owned).collect(),
+        areas: Vec::new(),
+    };
+    order.defined_areas[0].mounts = vec![
+        mount("sofie_identity::sessions::routes"),
+        mount("sofie_identity::passkeys::routes"),
+        mount("reports::routes"),
+        mount("order::extra_routes"),
+    ];
+    let mut app = app_with(vec![order]);
+    app.identity = Some(Identity {
+        routes: vec![sofie_model::ListedRoute {
+            mount: "sessions::routes".to_owned(),
+            method: "GET".to_owned(),
+            path: "/sessions".to_owned(),
+            handler: "list_sessions".to_owned(),
+            permission: None,
+        }],
+        ..Identity::default()
+    });
+    app.app
+        .dependencies
+        .push(testing::dependency("sofie-identity"));
+
+    let findings: Vec<Finding> = check(&app)
+        .into_iter()
+        .filter(|finding| finding.message.contains("mounts `"))
+        .collect();
+
+    assert_eq!(
+        rule_lines(&findings),
+        [("app-dependency", 7), ("area-definition", 7)]
+    );
+    assert_contains(&findings[0].message, "does not depend on `reports`");
+    assert_contains(&findings[1].message, "`sofie_identity::passkeys::routes`");
+    assert_contains(&findings[1].fix, "`sessions::routes`");
+}
+
+#[test]
 fn an_area_folder_without_routes_is_reported() {
     let mut order = module_with_routes("order", "web", Vec::new());
     order.unrouted_areas = vec![PathBuf::from("modules/order/src/areas/admin")];

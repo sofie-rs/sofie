@@ -21,11 +21,27 @@ pub(crate) fn declare_module(root: &Path, path: &[&str]) -> Result<Option<PathBu
     Ok(Some(file))
 }
 
+/// The module whose declarations `sofie gen` writes when the crate root says only `mod areas;`.
+const AREAS: &str = "areas";
+
 /// The file declaring the module and its text with the declaration, unless it has it.
 pub(crate) fn declared_module(
     root: &Path,
     path: &[&str],
 ) -> Result<Option<(PathBuf, String)>, GenError> {
+    if let [AREAS, _, ..] = path {
+        if module_declaration(root, &[AREAS]).map_err(GenError::Model)?
+            != ModuleDeclaration::Declared
+        {
+            return Ok(Some((
+                root.to_path_buf(),
+                insert_at(&read(root)?, None, "\nmod areas;\n"),
+            )));
+        }
+        if sofie_model::generates_area_modules(root).map_err(GenError::Model)? {
+            return Ok(None);
+        }
+    }
     let ModuleDeclaration::Missing {
         file,
         before,

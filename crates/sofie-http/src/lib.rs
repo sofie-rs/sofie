@@ -111,6 +111,7 @@ mod tls;
 #[cfg(all(feature = "toolbar", debug_assertions))]
 mod toolbar;
 mod trace;
+mod unsaid;
 #[cfg(feature = "uploads")]
 mod uploads;
 mod urlencoded;

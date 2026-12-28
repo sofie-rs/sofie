@@ -86,8 +86,10 @@ fn undeclared(file: &Path, area: &str, module: &str, what: &str) -> Finding {
 fn misrouted_handler(site: RouteSite<'_>) -> Option<Finding> {
     let expected_root = handler_module(site.route.method);
     let handler = site.route.handler.join("::");
-    if site.route.is_resource()
+    if site.route.is_built_in()
         || site.route.handler.first().map(String::as_str) == Some(expected_root)
+        || (site.route.method != Method::Get
+            && site.module.code.is_move_action(&site.route.handler))
     {
         return None;
     }

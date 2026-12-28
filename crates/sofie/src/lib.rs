@@ -789,6 +789,8 @@ pub mod prelude {
     pub use crate::contract;
     #[cfg(feature = "children")]
     pub use sofie_db::Children;
+    #[cfg(feature = "factories")]
+    pub use sofie_db::Create as _;
     #[cfg(feature = "jobs")]
     pub use sofie_db::Jobs;
     #[cfg(feature = "retention")]

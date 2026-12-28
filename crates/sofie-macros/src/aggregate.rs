@@ -10,6 +10,8 @@ use crate::shape::{
     NamedField, attributes_named, constant_of, named_fields, names_with, resolve_impl, wrapped_type,
 };
 
+pub(crate) const STATE: &str = "state";
+
 /// Matched without a path, so `Default` does not shadow the standard trait.
 const FRAMEWORK_BEHAVIORS: [&str; 10] = [
     "SoftDelete",
@@ -41,6 +43,7 @@ pub(crate) fn derive(input: &DeriveInput) -> syn::Result<TokenStream> {
     refuse_reserved_names(&stored)?;
     let ident = &input.ident;
     let owner = owner_of(input, &stored)?;
+    let state = state_items(ident, &stored)?;
     let behaviors = behaviors(input)?;
     #[cfg(feature = "contracts")]
     let (exposed, mirror) = (
@@ -85,7 +88,7 @@ pub(crate) fn derive(input: &DeriveInput) -> syn::Result<TokenStream> {
     #[cfg(not(feature = "factories"))]
     let factory = TokenStream::new();
     Ok(
-        quote! { #aggregate #(#uses)* #resolve #columns #across #unique_columns #parent_columns #factory #mirror #sensitive },
+        quote! { #aggregate #(#uses)* #resolve #columns #across #unique_columns #parent_columns #factory #state #mirror #sensitive },
     )
 }
 /// The record's id and the columns of `Versioned` and `Timestamps`, which every table has.
@@ -293,6 +296,41 @@ fn owner_field<'f, 'a>(fields: &'f [NamedField<'a>]) -> syn::Result<Option<&'f N
         ));
     }
     Ok(owner)
+}
+
+/// `sofie_state` is as private as the fields, so only an enum declared beside them moves the record.
+fn state_items(ident: &Ident, fields: &[NamedField]) -> syn::Result<TokenStream> {
+    let mut marked = fields.iter().filter(|field| field.has_attribute(STATE));
+    let Some(field) = marked.next() else {
+        return Ok(TokenStream::new());
+    };
+    if let Some(second) = marked.next() {
+        return Err(syn::Error::new_spanned(
+            second.ident,
+            "an aggregate has at most one `#[state]` field",
+        ));
+    }
+    if field.has_attribute("owner") {
+        return Err(syn::Error::new_spanned(
+            field.ident,
+            "a field is the record's `#[owner]` or its `#[state]`, not both",
+        ));
+    }
+    let (member, ty, name) = (field.ident, field.ty, field.name());
+    let state = quote_spanned!(ty.span() => impl ::sofie::db::State for #ty);
+    Ok(quote! {
+        #state {
+            type Record = #ident;
+            const FIELD: &'static str = #name;
+        }
+
+        impl #ident {
+            #[allow(dead_code)]
+            fn sofie_state(&mut self) -> &mut #ty {
+                &mut self.#member
+            }
+        }
+    })
 }
 
 /// The compiler checks the owner is an `Id<…>` at the field's type, a parent's at `owned_through`.

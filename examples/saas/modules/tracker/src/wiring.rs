@@ -23,7 +23,7 @@ pub(crate) const GENERATED: Module = Module {
         sofie::http::RouteName {
             method: "GET",
             path: "/staff/home",
-            name: "tracker.staff.staff_home",
+            name: "tracker.staff.home",
         },
         sofie::http::RouteName {
             method: "GET",

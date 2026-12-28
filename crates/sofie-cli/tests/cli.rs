@@ -772,10 +772,10 @@ fn a_new_app_and_module_pass_check() {
         "modules/billing/src/areas/web/routes.rs",
         "modules/billing/migrations/.gitkeep",
         "modules/billing/lang/.gitkeep",
-        "modules/billing/.env.example",
     ] {
         assert!(root.join(file).is_file(), "missing {file}");
     }
+    assert!(!root.join("modules/billing/src/config.rs").exists());
     assert!(
         fs::read_to_string(root.join(".gitignore"))
             .unwrap()

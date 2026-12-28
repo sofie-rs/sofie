@@ -24,7 +24,7 @@ pub(super) fn check_safe_methods(modules: &[Module]) -> Vec<Finding> {
                 .areas
                 .iter()
                 .flat_map(|area| &area.routes)
-                .filter(|route| route.method == Method::Get && !route.is_resource())
+                .filter(|route| route.method == Method::Get && !route.is_built_in())
                 .filter_map(|route| writing_get(&module.code, route))
         })
         .collect()

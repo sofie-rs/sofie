@@ -126,9 +126,7 @@ pub async fn list_products(read: Read) -> Result<Vec<ProductRow>> {
 ```rust
 pub fn routes(routes: &mut Routes<Web>) {
     routes.screen("/products", "products", queries::list_products);
-    routes
-        .post("/products", actions::add_product)
-        .then_screen("products", "products");
+    routes.post("/products", actions::add_product);
 }
 ```
 

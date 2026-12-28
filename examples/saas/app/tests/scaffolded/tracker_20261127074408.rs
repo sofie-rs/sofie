@@ -13,13 +13,10 @@ const _FACTS: &[(&str, &str)] = &[
         "task_loads_as_saved_and_a_stale_save_conflicts",
     ),
     (
-        "route tracker.staff.staff_home needs tracker.home.*.read",
-        "staff_home_refuses_a_principal_without_its_permission",
+        "route tracker.staff.home needs tracker.home.*.read",
+        "home_refuses_a_principal_without_its_permission",
     ),
-    (
-        "route tracker.staff.staff_home succeeds",
-        "staff_home_succeeds",
-    ),
+    ("route tracker.staff.home succeeds", "home_succeeds"),
     (
         "route tracker.team.list_tasks refuses a caller without a principal",
         "list_tasks_refuses_a_caller_without_a_principal",
@@ -142,17 +139,17 @@ async fn task_loads_as_saved_and_a_stale_save_conflicts(app: TestApp) {
     let first = app
         .as_(&member)
         .request(&tracker_contract::routes::team::create_task())
-        .json(&sofie_testing::fixture_input::<tracker::actions::NewTask>(
-            &app,
-        ))
+        .json(&sofie_testing::fixture_input::<
+            <tracker::Task as sofie::db::Create>::Input,
+        >(&app))
         .await
         .record_id();
     let second = app
         .as_(&member)
         .request(&tracker_contract::routes::team::create_task())
-        .json(&sofie_testing::fixture_input::<tracker::actions::NewTask>(
-            &app,
-        ))
+        .json(&sofie_testing::fixture_input::<
+            <tracker::Task as sofie::db::Create>::Input,
+        >(&app))
         .await
         .record_id();
     sofie_testing::assert_store::<tracker::Task>(
@@ -164,24 +161,24 @@ async fn task_loads_as_saved_and_a_stale_save_conflicts(app: TestApp) {
 }
 
 #[test_app]
-async fn staff_home_refuses_a_principal_without_its_permission(app: TestApp) {
+async fn home_refuses_a_principal_without_its_permission(app: TestApp) {
     let principal = sofie_testing::TestPrincipal::<tracker_contract::area::Staff>::fresh(&app);
     app.as_(&principal)
-        .request(&tracker_contract::routes::staff::staff_home())
+        .request(&tracker_contract::routes::staff::home())
         .accept_json()
         .await
         .assert_status(403);
 }
 
 #[test_app]
-async fn staff_home_succeeds(app: TestApp) {
+async fn home_succeeds(app: TestApp) {
     let member = sofie_identity::testing::granted::<tracker_contract::area::Staff>(
         &app,
         &["tracker.home.*.read"],
     )
     .await;
     app.as_(&member)
-        .request(&tracker_contract::routes::staff::staff_home())
+        .request(&tracker_contract::routes::staff::home())
         .accept_json()
         .await
         .assert_ok();
@@ -211,9 +208,9 @@ async fn tasks_screen_renders_with_fixtures(app: TestApp) {
     let _shown_0 = app
         .as_(&member)
         .request(&tracker_contract::routes::team::create_task())
-        .json(&sofie_testing::fixture_input::<tracker::actions::NewTask>(
-            &app,
-        ))
+        .json(&sofie_testing::fixture_input::<
+            <tracker::Task as sofie::db::Create>::Input,
+        >(&app))
         .await
         .record_id();
     let page = app
@@ -238,9 +235,9 @@ async fn create_task_succeeds(app: TestApp) {
     let member = sofie_testing::TestPrincipal::<tracker_contract::area::Team>::fresh(&app);
     app.as_(&member)
         .request(&tracker_contract::routes::team::create_task())
-        .json(&sofie_testing::fixture_input::<tracker::actions::NewTask>(
-            &app,
-        ))
+        .json(&sofie_testing::fixture_input::<
+            <tracker::Task as sofie::db::Create>::Input,
+        >(&app))
         .await
         .assert_ok();
 }
@@ -264,9 +261,9 @@ async fn complete_task_hides_another_owner_s_task(app: TestApp) {
     let record = app
         .as_(&other)
         .request(&tracker_contract::routes::team::create_task())
-        .json(&sofie_testing::fixture_input::<tracker::actions::NewTask>(
-            &app,
-        ))
+        .json(&sofie_testing::fixture_input::<
+            <tracker::Task as sofie::db::Create>::Input,
+        >(&app))
         .await
         .record_id();
     app.as_(&member)
@@ -284,9 +281,9 @@ async fn complete_task_succeeds(app: TestApp) {
     let record_0 = app
         .as_(&member)
         .request(&tracker_contract::routes::team::create_task())
-        .json(&sofie_testing::fixture_input::<tracker::actions::NewTask>(
-            &app,
-        ))
+        .json(&sofie_testing::fixture_input::<
+            <tracker::Task as sofie::db::Create>::Input,
+        >(&app))
         .await
         .record_id();
     app.as_(&member)
@@ -317,9 +314,9 @@ async fn reopen_task_hides_another_owner_s_task(app: TestApp) {
     let record = app
         .as_(&other)
         .request(&tracker_contract::routes::team::create_task())
-        .json(&sofie_testing::fixture_input::<tracker::actions::NewTask>(
-            &app,
-        ))
+        .json(&sofie_testing::fixture_input::<
+            <tracker::Task as sofie::db::Create>::Input,
+        >(&app))
         .await
         .record_id();
     app.as_(&member)
@@ -337,9 +334,9 @@ async fn reopen_task_succeeds(app: TestApp) {
     let record_0 = app
         .as_(&member)
         .request(&tracker_contract::routes::team::create_task())
-        .json(&sofie_testing::fixture_input::<tracker::actions::NewTask>(
-            &app,
-        ))
+        .json(&sofie_testing::fixture_input::<
+            <tracker::Task as sofie::db::Create>::Input,
+        >(&app))
         .await
         .record_id();
     app.as_(&member)
@@ -404,9 +401,9 @@ async fn billing_screen_renders_with_fixtures(app: TestApp) {
     let _shown_0 = app
         .as_(&member)
         .request(&tracker_contract::routes::team::create_task())
-        .json(&sofie_testing::fixture_input::<tracker::actions::NewTask>(
-            &app,
-        ))
+        .json(&sofie_testing::fixture_input::<
+            <tracker::Task as sofie::db::Create>::Input,
+        >(&app))
         .await
         .record_id();
     let shown = app

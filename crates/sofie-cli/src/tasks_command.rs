@@ -76,6 +76,7 @@ mod tests {
             from: None,
             fields: vec![field("since", "Date", 1), field("limit", "Option<u32>", 1)],
             unconstrained: Vec::new(),
+            creates: false,
             file: PathBuf::from(file),
             line: 1,
         }];

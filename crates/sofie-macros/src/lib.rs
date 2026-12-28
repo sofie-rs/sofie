@@ -45,13 +45,15 @@ mod value;
 
 /// `#[owner]` marks the `Id<…>` field naming the owner; on the struct, a record that is its
 /// own owner, or with `(through = parent)` one owned by its parent's owner.
+/// `#[state]` marks the field holding its state enum: a record starts at the enum's `Default`, and
+/// no input sets it, so it changes by the enum's moves alone.
 /// `#[aggregate(behaviors(Slugged(from = name)))]` adds behaviors to `Versioned` and
 /// `Timestamps`. Field constraints are those of `#[derive(Input)]`. A `#[sensitive]` field shows
 /// as `***` in `Debug` and logs; it and one of a sensitive type stay out of JSON and search.
 #[proc_macro_derive(
     Aggregate,
     attributes(
-        sofie, owner, aggregate, min, max, length, range, required, unique, expose, mirror,
+        sofie, owner, state, aggregate, min, max, length, range, required, unique, expose, mirror,
         sensitive
     )
 )]
@@ -82,7 +84,9 @@ pub fn derive_config(item: TokenStream) -> TokenStream {
     expand(item, config::derive)
 }
 
-/// `#[to(…)]` lists a variant's transitions.
+/// `#[to(…)]` lists a variant's transitions. `#[to(Paid, action = pay)]` also writes the action
+/// `pay` beside the enum, for the aggregate whose `#[state]` field holds it; `raises = OrderPaid`
+/// raises that event, made by its `From<&Order>`.
 #[proc_macro_derive(Enum, attributes(sofie, to, tone))]
 pub fn derive_enum(item: TokenStream) -> TokenStream {
     expand(item, enumeration::derive)

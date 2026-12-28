@@ -133,6 +133,7 @@ pub(crate) fn wire_generated_code(app: &App) -> Result<Vec<(PathBuf, String)>, G
         // crate's own build, which an app's features reach only when the app is built too.
         let features = [
             (!module.tasks.is_empty()).then_some("tasks"),
+            module.config.is_some().then_some("config"),
             (!module.code.aggregates.is_empty()).then_some("factories"),
         ];
         for feature in features.into_iter().flatten() {

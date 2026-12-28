@@ -1,5 +1,3 @@
-pub mod factory;
-
 use sofie::prelude::*;
 
 use crate::order::Order;

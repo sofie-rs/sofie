@@ -80,6 +80,7 @@ async fn a_row_s_action_posts_its_fields_to_the_route_s_input() {
     let booked = server
         .post("/slots/book")
         .header("content-type", "application/x-www-form-urlencoded")
+        .header("accept", "application/json")
         .body(body.clone())
         .await;
 

@@ -11,6 +11,7 @@ use syn::{
 
 use crate::FeatureCode;
 use crate::constraints::described;
+use crate::derived::{MoveAction, moves_of};
 use crate::effects::Effects;
 use crate::entitlements::{EntitlementDeclaration, entitlement_of};
 use crate::handlers::{HandlerScope, ReExports};
@@ -118,6 +119,8 @@ pub struct Aggregate {
     pub owner: Option<String>,
     /// `#[owner]` on the struct: its own owner, or owned through its parent.
     pub owner_on_struct: bool,
+    /// The `#[state]` field, which starts at its default and no input sets.
+    pub state: Option<String>,
     pub doc: Option<String>,
     pub file: PathBuf,
     pub line: usize,
@@ -130,6 +133,8 @@ pub struct InputDeclaration {
     pub from: Option<String>,
     pub fields: Vec<FieldDeclaration>,
     pub unconstrained: Vec<String>,
+    /// Written by the derive of the aggregate at `path`, as its `Create` or `Update` input.
+    pub creates: bool,
     pub file: PathBuf,
     pub line: usize,
 }
@@ -172,6 +177,7 @@ pub struct Code {
     pub aggregates: Vec<Aggregate>,
     pub inputs: Vec<InputDeclaration>,
     pub enums: Vec<EnumDeclaration>,
+    pub moves: Vec<MoveAction>,
     pub structs: Vec<String>,
     /// The `#[derive(Value)]` types, which unlike enums get no derived `Fixture`.
     pub values: Vec<String>,
@@ -304,7 +310,9 @@ impl Code {
                 self.inputs.push(input_of(structure, file, module_path));
             }
             Item::Enum(enumeration) if derives(&enumeration.attrs, "Enum") => {
-                self.enums.push(enum_of(enumeration, module_path));
+                let (declared, moves) = enum_of(enumeration, file, module_path);
+                self.enums.push(declared);
+                self.moves.extend(moves);
             }
             Item::Struct(structure) if derives(&structure.attrs, "Value") => {
                 let name = structure.ident.to_string();
@@ -523,34 +531,32 @@ fn methods_of(implementation: &ItemImpl, file: &Path, scope: &HandlerScope) -> V
         .collect()
 }
 
-fn enum_of(enumeration: &ItemEnum, module_path: &[String]) -> EnumDeclaration {
+fn enum_of(
+    enumeration: &ItemEnum,
+    file: &Path,
+    module_path: &[String],
+) -> (EnumDeclaration, Vec<MoveAction>) {
+    let name = enumeration.ident.unraw().to_string();
+    let mut actions = Vec::new();
     let variants: Vec<EnumVariant> = enumeration
         .variants
         .iter()
-        .map(|variant| EnumVariant {
-            name: variant.ident.unraw().to_string(),
-            tone: variant
-                .attrs
-                .iter()
-                .filter(|attribute| attribute.path().is_ident("tone"))
-                .find_map(|attribute| attribute.parse_args::<syn::Ident>().ok())
-                .map(|tone| tone.to_string()),
-            to: variant
-                .attrs
-                .iter()
-                .filter(|attribute| attribute.path().is_ident("to"))
-                .filter_map(|attribute| {
-                    attribute
-                        .parse_args_with(Punctuated::<syn::Ident, Token![,]>::parse_terminated)
-                        .ok()
-                })
-                .flatten()
-                .map(|target| target.unraw().to_string())
-                .collect(),
+        .map(|variant| {
+            let moves = moves_of(variant, &name, file, module_path);
+            actions.extend(moves.actions);
+            EnumVariant {
+                name: variant.ident.unraw().to_string(),
+                tone: variant
+                    .attrs
+                    .iter()
+                    .filter(|attribute| attribute.path().is_ident("tone"))
+                    .find_map(|attribute| attribute.parse_args::<syn::Ident>().ok())
+                    .map(|tone| tone.to_string()),
+                to: moves.to,
+            }
         })
         .collect();
-    let name = enumeration.ident.unraw().to_string();
-    EnumDeclaration {
+    let declared = EnumDeclaration {
         path: [module_path, std::slice::from_ref(&name)].concat(),
         name,
         stored_names: variants
@@ -558,7 +564,8 @@ fn enum_of(enumeration: &ItemEnum, module_path: &[String]) -> EnumDeclaration {
             .map(|variant| stored_name(&variant.name))
             .collect(),
         variants,
-    }
+    };
+    (declared, actions)
 }
 
 fn read_model_of(structure: &ItemStruct, file: &Path) -> ReadModel {
@@ -599,6 +606,7 @@ fn input_of(structure: &ItemStruct, file: &Path, module_path: &[String]) -> Inpu
         from: from_argument(&structure.attrs, "input"),
         fields: fields_of(&structure.fields, |_| true),
         unconstrained: fields_marked(&structure.fields, "unconstrained").collect(),
+        creates: false,
         file: file.to_path_buf(),
         line: line_of(&structure.ident),
     }
@@ -645,6 +653,7 @@ fn aggregate_of(structure: &ItemStruct, file: &Path, module_path: &[String]) -> 
         behaviors,
         exposed: fields_marked(&structure.fields, "expose").collect(),
         owner: fields_marked(&structure.fields, "owner").next(),
+        state: fields_marked(&structure.fields, "state").next(),
         owner_on_struct: structure
             .attrs
             .iter()

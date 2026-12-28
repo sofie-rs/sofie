@@ -5,7 +5,7 @@ use sofie_core::{Error, Result, Show, Uuid};
 use sofie_db::Reply;
 use sofie_engine::{Page, RenderError, Submitted, Template};
 
-use crate::answer::{self, HTML, Refusal, Response};
+use crate::answer::{self, HTML, Redirect, Refusal, Response};
 use crate::caller::Caller;
 use crate::content_security::AreaContentSecurity;
 use crate::language::Language;
@@ -79,18 +79,62 @@ pub(crate) fn answer(
     response
 }
 
-/// A fragment the route names but the screen lacks is the app's defect.
+pub(crate) enum Refreshed<'f> {
+    /// By the route: one the screen lacks is the app's defect.
+    Named(&'f str),
+    Targeted {
+        fragment: Option<&'f str>,
+        otherwise: Result<Response>,
+    },
+}
+
+impl<'f> Refreshed<'f> {
+    pub(crate) fn of(
+        named: Option<&'f str>,
+        caller: Caller<'f>,
+        page_afresh: impl FnOnce(Redirect) -> Result<Response>,
+    ) -> Self {
+        match (named, caller) {
+            (Some(fragment), _) => Self::Named(fragment),
+            // htmx targets the form itself when it names no other element.
+            (None, Caller::Htmx { target, trigger }) => Self::Targeted {
+                fragment: target.filter(|_| target != trigger),
+                otherwise: page_afresh(Redirect::Navigate),
+            },
+            (None, _) => Self::Targeted {
+                fragment: None,
+                otherwise: page_afresh(Redirect::SeeOther),
+            },
+        }
+    }
+}
+
 pub(crate) fn refreshed(
     result: Result<Reply>,
     caller: Caller<'_>,
     screen: &ScreenPage<'_>,
-    fragment: &str,
+    refreshed: Refreshed<'_>,
 ) -> Response {
+    let (fragment, otherwise) = match refreshed {
+        Refreshed::Named(fragment) => (fragment, None),
+        Refreshed::Targeted {
+            fragment: Some(fragment),
+            otherwise,
+        } => (fragment, Some(otherwise)),
+        Refreshed::Targeted {
+            fragment: None,
+            otherwise,
+        } => return answer::or_failure(otherwise, caller),
+    };
     let rendered = read(screen, result, |data| {
-        let html = screen
-            .rendering()
-            .render_fragment(data, fragment)
-            .map_err(|error| defect(screen.template, error))?;
+        let html = match (
+            screen.rendering().render_fragment(data, fragment),
+            otherwise,
+        ) {
+            (Ok(html), _) => html,
+            (Err(RenderError::FragmentNotFound { .. }), Some(otherwise)) => return otherwise,
+            (Err(error), _) => return Err(defect(screen.template, error)),
+        };
         let mut html = sofie_engine::with_cleared_notice(html);
         if let Caller::Htmx {
             trigger: Some(trigger),

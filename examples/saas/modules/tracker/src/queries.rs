@@ -5,13 +5,6 @@ use crate::plans::{OPEN_TASKS, PLANS};
 use crate::task::{Task, TaskStatus};
 
 #[derive(ReadModel)]
-pub struct StaffHome {}
-
-pub async fn staff_home(_read: Read) -> Result<StaffHome> {
-    Ok(StaffHome {})
-}
-
-#[derive(ReadModel)]
 #[read(from = Task)]
 pub struct TaskRow {
     id: Id<Task>,

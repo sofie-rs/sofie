@@ -21,7 +21,10 @@ pub(super) fn routes(routes: &mut Routes<Web>) {
         .name("unsubscribe_page");
     // RFC 8058: a mailbox provider posts `List-Unsubscribe=One-Click` here, with no cookie,
     // and takes only a 2xx answer as done.
-    routes.post(PATH, unsubscribe).name("unsubscribe");
+    routes
+        .post(PATH, unsubscribe)
+        .name("unsubscribe")
+        .then_reply();
     routes
         .post(&confirm_path(), unsubscribe)
         .name("confirm_unsubscribe")

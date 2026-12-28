@@ -194,7 +194,6 @@ pub fn new_module(root: &Path, name: &str) -> Result<Vec<GenOutcome>, GenError> 
         )));
     }
     let crate_name = crate_name(name);
-    let config = sofie_model::config_type_name(&crate_name);
     let workspace = workspace::owning_workspace(root)?;
     let workspace_text = match &workspace {
         Some(manifest) => read(manifest)?,
@@ -212,10 +211,6 @@ pub fn new_module(root: &Path, name: &str) -> Result<Vec<GenOutcome>, GenError> 
         ),
         ("src/lib.rs", MODULE_LIBRARY.to_owned()),
         ("src/module.rs", module_declaration(&crate_name)),
-        (
-            "src/config.rs",
-            format!("#[derive(sofie::Config)]\npub struct {config} {{}}\n"),
-        ),
         (
             "src/areas/web/routes.rs",
             "use sofie::prelude::*;\n\npub fn routes(_routes: &mut Routes<Web>) {}\n".to_owned(),
@@ -691,7 +686,7 @@ fn app_manifest(name: &str, workspace: &str) -> String {
 
 fn module_manifest(name: &str, workspace: &str) -> String {
     format!(
-        "{}\n[dependencies]\nsofie = {{ workspace = true, features = [\"config\"] }}\n{}",
+        "{}\n[dependencies]\nsofie.workspace = true\n{}",
         workspace::package_section(name, workspace),
         workspace::lints_section(workspace)
     )
@@ -717,7 +712,7 @@ const APP_LIBRARY: &str = "use sofie::db::Db;\nuse sofie::prelude::*;\n\nmod wir
      pub use wiring::{MODULES, worker};\n\npub async fn app(db: Db) -> Result<App> {\n    \
      wiring::app(db)\n}\n";
 
-const MODULE_LIBRARY: &str = "pub mod config;\npub mod module;\nmod wiring;\n\nmod areas {\n    \
+const MODULE_LIBRARY: &str = "pub mod module;\nmod wiring;\n\nmod areas {\n    \
      pub mod web {\n        pub mod routes;\n    }\n}\n";
 
 #[cfg(test)]

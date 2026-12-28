@@ -23,7 +23,8 @@ pub(crate) enum Step {
     },
     Event(String),
     Contract(String),
-    Resource(String),
+    /// Served by sofie itself, as `resource list_orders` or `page home`.
+    BuiltIn(String),
 }
 
 impl Step {
@@ -37,7 +38,7 @@ impl Step {
             } => format!("{module}::{owner}::{name}"),
             Self::Event(name) => format!("event {name}"),
             Self::Contract(name) => format!("contract {name}"),
-            Self::Resource(handler) => format!("resource {handler}"),
+            Self::BuiltIn(served) => served.clone(),
         }
     }
 }
@@ -118,8 +119,8 @@ pub(crate) fn flows(app: &App) -> Vec<Flow> {
 
 pub(crate) fn endpoint_flow(app: &App, site: &RouteSite) -> Flow {
     let route = site.route;
-    let entry = if route.is_resource() {
-        Step::Resource(route.handler.last().cloned().unwrap_or_default())
+    let entry = if route.is_built_in() {
+        Step::BuiltIn(route.handler[1..].join(" "))
     } else {
         function_step(site.module, &route.handler)
     };
@@ -198,7 +199,7 @@ impl<'app> Walk<'app> {
                 name,
             } => self.follow_method(module, owner, name),
             Step::Event(event) => self.follow_event(step, event),
-            Step::Contract(_) | Step::Resource(_) => {}
+            Step::Contract(_) | Step::BuiltIn(_) => {}
         }
     }
 

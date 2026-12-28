@@ -15,7 +15,7 @@ pub mod pruned {
 pub mod routes {
     pub mod staff {
         #[must_use]
-        pub fn staff_home() -> sofie::http::RoutePath {
+        pub fn home() -> sofie::http::RoutePath {
             sofie::http::RoutePath::new(sofie::http::Method::GET, "/staff/home".to_owned())
         }
     }

@@ -50,9 +50,11 @@ impl RouteAnswer<'_> {
 
     pub(crate) async fn answer(&self, matched: Matched) -> Response {
         match &self.target.view {
-            View::Json | View::Document(_) => self.loaded(matched).await,
+            View::Json | View::Unsaid | View::Document(_) => self.loaded(matched).await,
             #[cfg(feature = "engine")]
             View::Screen(_) => self.loaded(matched).await,
+            #[cfg(feature = "engine")]
+            View::Above(_) if !takes_views(self.asked.caller) => self.loaded(matched).await,
             _ => self.after_action(matched).await,
         }
     }
@@ -216,7 +218,17 @@ impl RouteAnswer<'_> {
                 Err(error) => answer::failure(error, caller),
             },
             #[cfg(feature = "engine")]
-            View::Refresh(refresh) => self.refreshed(&refresh.fragment, again, reply).await,
+            View::Refresh(refresh) => self.refreshed(Some(&refresh.fragment), again, reply).await,
+            #[cfg(feature = "engine")]
+            View::Above(_) => {
+                #[cfg(feature = "chosen-screens")]
+                let reply = match crate::chosen::answer(self, Ok(reply)) {
+                    Ok(chosen) => return chosen,
+                    Err(Ok(reply)) => reply,
+                    Err(Err(error)) => return answer::failure(error, caller),
+                };
+                self.refreshed(None, again, reply).await
+            }
             _ => answer::outcome(Ok(reply), caller),
         }
     }
@@ -245,37 +257,37 @@ impl RouteAnswer<'_> {
 
 #[cfg(feature = "engine")]
 impl RouteAnswer<'_> {
-    async fn refreshed(&self, fragment: &str, again: Matched, reply: Reply) -> Response {
+    /// Without a `fragment` it is the element the form or button targets.
+    async fn refreshed(&self, fragment: Option<&str>, again: Matched, reply: Reply) -> Response {
         let caller = self.asked.caller;
         let Some(page) = &self.target.page else {
             let error = Error::internal_message("a refresh without its page passed boot");
             return answer::failure(error, caller);
         };
+        let page_afresh = |kind| {
+            page_location(page, &again.parameters, self.asked.request)
+                .and_then(|location| answer::redirect(kind, &location))
+        };
         if caller == Caller::FormPost {
-            let location = page_location(page, &again.parameters, self.asked.request);
-            return answer::or_failure(
-                location.and_then(|location| answer::redirect(Redirect::SeeOther, &location)),
-                caller,
-            );
+            return answer::or_failure(page_afresh(Redirect::SeeOther), caller);
         }
         if !self.admits(page) {
             return answer::outcome(Ok(reply), caller);
         }
-        crate::deadline::limited_afresh(self.refreshed_page(page, fragment, again), caller).await
-    }
-
-    async fn refreshed_page(&self, page: &ScreenRoute, fragment: &str, again: Matched) -> Response {
-        let caller = self.asked.caller;
-        let loaded = (page.loader)(self.db.clone(), again).await;
-        #[cfg(feature = "clients")]
-        if caller == Caller::Screen {
-            return self.on_screen(&page.screen, |screen| {
-                crate::client_page::enveloped(screen, loaded)
-            });
-        }
-        self.on_screen(&page.screen, |screen| {
-            screen::refreshed(loaded, caller, screen, fragment)
-        })
+        let refreshed = screen::Refreshed::of(fragment, caller, page_afresh);
+        let shown = async {
+            let loaded = (page.loader)(self.db.clone(), again).await;
+            #[cfg(feature = "clients")]
+            if caller == Caller::Screen {
+                return self.on_screen(&page.screen, |screen| {
+                    crate::client_page::enveloped(screen, loaded)
+                });
+            }
+            self.on_screen(&page.screen, |screen| {
+                screen::refreshed(loaded, caller, screen, refreshed)
+            })
+        };
+        crate::deadline::limited_afresh(shown, caller).await
     }
 
     async fn refused_page(

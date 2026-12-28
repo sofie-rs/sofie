@@ -4,31 +4,16 @@ use tracker_contract::area::Team;
 
 use crate::plans::{OPEN_TASKS, PRO};
 use crate::queries;
-use crate::task::{Task, factory};
-
-#[derive(Input)]
-pub struct NewTask {
-    title: String,
-}
+use crate::task::{CreateTask, Task};
 
 pub async fn create_task(
     team: Principal<Team>,
-    input: NewTask,
+    input: CreateTask,
     read: Read,
     entitlements: Entitlements,
 ) -> Result<Task> {
     entitlements.allow_another(OPEN_TASKS, queries::open_task_count(&read).await?)?;
-    factory::open(team.id(), input.title)
-}
-
-pub async fn complete_task(mut task: Task) -> Result<Task> {
-    task.complete()?;
-    Ok(task)
-}
-
-pub async fn reopen_task(mut task: Task) -> Result<Task> {
-    task.reopen()?;
-    Ok(task)
+    Task::create(input, team.id())
 }
 
 pub async fn start_trial(team: Principal<Team>, billing: Billing) -> Result<TrialStarted> {

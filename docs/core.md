@@ -458,6 +458,12 @@ while let Some(order) = stale.next().await? { … }
   still needs a direct edge. A value carries no record, so each recorded move
   explains one record's save: moves made on two records cannot explain a third
   record's jump.
+- `#[state]` on that field says the record has one life cycle. It starts at the
+  enum's `Default`, so `CreateOrder` and `UpdateOrder` leave it out, and the
+  enum may write the plain moves as actions (docs/structure.md, Enums). The
+  enum is declared beside the aggregate, whose private field the action moves,
+  and is the state of one aggregate only. A move that takes input or checks a
+  rule stays a method, as `cancel` above.
 - There is no bulk `UPDATE … WHERE`: it would bypass invariants and events. A
   change to many aggregates is a per-item action (`#[every(…, each = …)]`).
 

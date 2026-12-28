@@ -667,6 +667,62 @@ fn reads_what_scaffolded_tests_check_of_records_and_status_enums() {
 }
 
 #[test]
+fn reads_the_actions_and_inputs_the_derives_write() {
+    let fixture = Fixture::order(
+        "pub mod actions;\nmod order;\nmod note;\npub use note::Note;\npub use order::{Order, pay};\n",
+    );
+    fixture.write(
+        "modules/order/src/order.rs",
+        "#[derive(Enum)]\npub enum OrderStatus {\n    #[to(Paid, action = pay, raises = OrderPaid)]\n    \
+         #[to(Cancelled)]\n    Pending,\n    Paid,\n    Cancelled,\n}\n\
+         #[derive(Aggregate)]\npub struct Order {\n    meta: Meta,\n    #[owner]\n    \
+         buyer: Id<Buyer>,\n    title: String,\n    #[state]\n    status: OrderStatus,\n}\n",
+    );
+    fixture.write(
+        "modules/order/src/note/mod.rs",
+        "mod factory;\n#[derive(Aggregate)]\npub struct Note {\n    meta: Meta,\n    text: String,\n}\n",
+    );
+    fixture.write("modules/order/src/note/factory.rs", "");
+    fixture.write(
+        "modules/order/src/actions.rs",
+        "pub async fn place(input: CreateOrder) -> Result<Order> { todo!() }\n\
+         pub async fn write(input: CreateNote) -> Result<Note> { todo!() }\n",
+    );
+
+    let code = fixture.module("order").code;
+
+    let order = &code
+        .aggregates
+        .iter()
+        .find(|one| one.name == "Order")
+        .unwrap();
+    assert_eq!(order.state.as_deref(), Some("status"));
+    // `Note` writes its own factory, so its derive writes no input.
+    let [input] = code.inputs.as_slice() else {
+        panic!("{:?}", code.inputs);
+    };
+    let fields: Vec<&str> = input
+        .fields
+        .iter()
+        .map(|field| field.name.as_str())
+        .collect();
+    assert_eq!(
+        (input.name.as_str(), fields),
+        ("CreateOrder", vec!["title"])
+    );
+    assert_eq!(
+        input.type_path("order"),
+        "<order::Order as sofie::db::Create>::Input"
+    );
+    let handler = code.moves[0].path.clone();
+    assert!(code.is_move_action(&handler));
+    let pay = code.function(&handler).unwrap();
+    assert_eq!(pay.arguments[0].name, "Order");
+    assert_eq!(pay.effects.raised[0].event.as_deref(), Some("OrderPaid"));
+    assert_eq!(code.enums[0].variants[0].to, ["Paid", "Cancelled"]);
+}
+
+#[test]
 fn reads_listeners_schedules_and_events_with_their_module_paths() {
     let fixture = Fixture::order(
         "pub mod jobs;\nmod events {\n    #[derive(Debug, Event)]\n    pub struct OrderCancelled {}\n}\n",

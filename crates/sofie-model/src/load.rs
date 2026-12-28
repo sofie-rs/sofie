@@ -249,6 +249,7 @@ fn read_module(directory: &Path, packages: &Packages) -> Result<Module, ModelErr
     for aggregate in &mut code.aggregates {
         aggregate.path = exports.public(&aggregate.path);
     }
+    code.add_derived();
     for enumeration in &mut code.enums {
         enumeration.path = exports.public(&enumeration.path);
     }

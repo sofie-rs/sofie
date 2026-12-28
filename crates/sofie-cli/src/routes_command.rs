@@ -130,6 +130,8 @@ pub(crate) fn modifiers(route: &Route) -> Vec<String> {
     );
     written.extend(route.then.as_ref().map(|then| match then {
         Then::Screen { screen, fragment } => format!("then_screen({screen}#{fragment})"),
+        Then::Nearest(screen) => format!("shows({screen})"),
+        Then::Reply => "then_reply".to_owned(),
         Then::Redirect(path) => format!("then_redirect({path})"),
         Then::Follow => "then_follow".to_owned(),
         Then::RedirectOrFollow(path) => format!("then_redirect_or_follow({path})"),

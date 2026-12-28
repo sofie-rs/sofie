@@ -7,6 +7,7 @@ mod constraints;
 mod contract_traits;
 mod cross_owner;
 mod declarations;
+mod derived;
 mod effects;
 mod entitlements;
 mod error;
@@ -52,6 +53,7 @@ pub use config::{ConfigKey, DATABASE_URL, KeyKind, ModuleConfig, config_type_nam
 pub use contract_traits::{ContractMethod, ContractTrait};
 pub use cross_owner::CrossOwnerCheck;
 pub use declarations::{ModuleDeclaration, module_declaration};
+pub use derived::MoveAction;
 pub use effects::{Call, Effects, MethodCall, Queued, Raised};
 pub use entitlements::{EntitlementDeclaration, Entitlements};
 pub use error::ModelError;
@@ -433,6 +435,10 @@ pub enum Then {
         screen: String,
         fragment: String,
     },
+    /// Nothing written, so the nearest screen at the action's path or above it.
+    Nearest(String),
+    /// Every caller gets the reply.
+    Reply,
     Redirect(String),
     /// To the `https://` location the action replies.
     Follow,

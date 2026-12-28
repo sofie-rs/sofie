@@ -66,7 +66,8 @@ pub fn routes<A: MemberArea>(routes: &mut Routes<A>) {
         .name("account_data_page");
     routes
         .post("/account-data/export", export::<A>)
-        .name("export_account_data");
+        .name("export_account_data")
+        .then_reply();
     routes
         .post("/account-data/close", close::<A>)
         .name("close_account")

@@ -1,13 +1,14 @@
 use std::path::{Path, PathBuf};
 
 use proc_macro2::{Ident, TokenStream};
-use quote::{format_ident, quote};
+use quote::{format_ident, quote, quote_spanned};
 use syn::DeriveInput;
+use syn::spanned::Spanned;
 
 #[cfg(feature = "serialize")]
 mod record;
 
-use crate::aggregate::Owner;
+use crate::aggregate::{Owner, STATE};
 use crate::input::{Options, dto_impls};
 use crate::shape::NamedField;
 
@@ -48,11 +49,15 @@ fn defaults(
     let create = format_ident!("Create{ident}");
     let update = format_ident!("Update{ident}");
     let owner_ident = owner.map(|owner| owner.ident);
-    let fields: Vec<NamedField> = stored
+    let (states, fields): (Vec<NamedField>, Vec<NamedField>) = stored
         .iter()
         .filter(|field| Some(field.ident) != owner_ident)
         .copied()
-        .collect();
+        .partition(|field| field.has_attribute(STATE));
+    let starts = states.iter().map(|field| {
+        let (member, ty) = (field.ident, field.ty);
+        quote_spanned!(ty.span() => #member: <#ty as ::core::default::Default>::default(),)
+    });
     let members: Vec<&Ident> = fields.iter().map(|field| field.ident).collect();
     let types = fields.iter().map(|field| field.ty);
     let dto = dto_impls(&create, &fields, &Options::default())?;
@@ -90,6 +95,7 @@ fn defaults(
                     #meta: ::sofie::db::Meta::new()?,
                     #owner_init
                     #(#members,)*
+                    #(#starts)*
                     #(#children: ::core::default::Default::default(),)*
                 })
             }

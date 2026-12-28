@@ -7,7 +7,7 @@ version.workspace = true
 publish = false
 
 [dependencies]
-sofie = { workspace = true, features = ["billing", "config", "factories"] }
+sofie = { workspace = true, features = ["billing", "factories"] }
 sofie-tenancy.workspace = true
 sofie-webhooks.workspace = true
 tracker-contract = { path = "contract" }

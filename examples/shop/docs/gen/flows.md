@@ -28,7 +28,7 @@ sequenceDiagram
     participant S1 as order::order::factory::place
     participant S2 as event OrderPlaced
     participant S3 as order::listeners::audit_placement
-    participant S4 as order::audit::factory::record
+    participant S4 as order::listeners::record
     Caller->>S0: POST /account/orders
     S0->>S1: calls
     S1->>S2: raises
@@ -47,7 +47,7 @@ sequenceDiagram
     participant S1 as order::Order::cancel
     participant S2 as event OrderCancelled
     participant S3 as order::listeners::audit_cancellation
-    participant S4 as order::audit::factory::record
+    participant S4 as order::listeners::record
     Caller->>S0: POST /account/orders/{order}/cancel
     S0->>S1: calls
     S1->>S2: raises

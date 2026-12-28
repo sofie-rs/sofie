@@ -429,10 +429,7 @@ impl Packages {
         #[cfg(feature = "product-reports")]
         let worker = reports::forgetting(worker, self.product_events_kept);
         sofie_db::worker::publish_heard(&worker);
-        Ok(match settings.worker_batch {
-            Some(batch) => worker.batch(batch),
-            None => worker,
-        })
+        Ok(worker.batch(settings.worker_batch()))
     }
 }
 

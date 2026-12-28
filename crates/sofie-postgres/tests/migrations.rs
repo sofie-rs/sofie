@@ -95,6 +95,7 @@ async fn the_framework_tables_are_migrations_of_module_sofie_applied_first() {
             "0027_module_role_names.sql",
             "0028_module_role_name_length.sql",
             "0029_legacy_roles_of_keyword_modules.sql",
+            "0030_claim_messages.sql",
         ]
         .map(|name| vec![
             SqlValue::Text("sofie".to_owned()),

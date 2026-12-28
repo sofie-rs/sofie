@@ -221,9 +221,9 @@ framework, as far as they are known:
   × 2, deadpool's default) — Loco's production default is 10, raised through
   its documented `DB_MAX_CONNECTIONS`. Loco's job queue keeps its own separate
   pool (default 20 connections, 2 workers, 1 s polling). The framework's
-  worker also runs 2 jobs at a time by default but shares the app's pool;
-  the bench gives it a pool of its own of 20 (`SOFIE_WORKER_POOL_SIZE=20`), so
-  the jobs compare on equal resources. It is still woken by `LISTEN/NOTIFY`,
+  worker runs up to 16 jobs at a time by default and shares the app's pool; the
+  bench gives it Loco's 2 (`SOFIE_WORKER_BATCH=2`) and a pool of its own of 20
+  (`SOFIE_WORKER_POOL_SIZE=20`), so the jobs compare on equal resources. It is still woken by `LISTEN/NOTIFY`,
   which matters only to an idle queue.
 - **Request logging.** The framework writes a JSON line per request
   ("request finished", off the request thread); Loco in production writes none.

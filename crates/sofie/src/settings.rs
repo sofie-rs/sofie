@@ -19,6 +19,9 @@ const WORKER_POOL_SIZE: &str = "SOFIE_WORKER_POOL_SIZE";
 const TIME_ZONE: &str = "SOFIE_TIME_ZONE";
 /// The driver's own default: twice the logical CPUs.
 const CONNECTIONS_PER_THREAD: NonZeroUsize = NonZeroUsize::new(2).unwrap();
+/// Past two per connection, jobs hold back each other and the requests sharing the pool.
+const JOBS_PER_CONNECTION: NonZeroUsize = NonZeroUsize::new(2).unwrap();
+const MAX_DEFAULT_WORKER_BATCH: NonZeroUsize = NonZeroUsize::new(16).unwrap();
 /// Local only until the deployment says otherwise.
 const DEFAULT_ADDRESS: &str = "127.0.0.1:8080";
 
@@ -32,7 +35,7 @@ pub(crate) struct Settings {
     pub(crate) migrate: bool,
     pub(crate) runtime_threads: Option<NonZeroUsize>,
     pub(crate) pool: PoolSettings,
-    pub(crate) worker_batch: Option<NonZeroUsize>,
+    worker_batch: Option<NonZeroUsize>,
     /// Its own pool, so jobs cannot starve requests of connections.
     pub(crate) worker_pool: Option<NonZeroUsize>,
 }
@@ -99,6 +102,24 @@ impl Settings {
             ..self.pool
         })
     }
+
+    pub(crate) fn worker_batch(&self) -> NonZeroUsize {
+        self.worker_batch.unwrap_or_else(|| {
+            let connections = self
+                .worker_pool
+                .or(self.pool.connections)
+                .unwrap_or_else(default_connections);
+            connections
+                .saturating_mul(JOBS_PER_CONNECTION)
+                .min(MAX_DEFAULT_WORKER_BATCH)
+        })
+    }
+}
+
+fn default_connections() -> NonZeroUsize {
+    std::thread::available_parallelism()
+        .unwrap_or(NonZeroUsize::MIN)
+        .saturating_mul(CONNECTIONS_PER_THREAD)
 }
 
 /// Once per start, after telemetry is up so the warning reaches the log.
@@ -281,7 +302,6 @@ mod tests {
         let defaults = read(&[database]).unwrap();
         assert_eq!(defaults.runtime_threads, None);
         assert_eq!(defaults.pool, PoolSettings::default());
-        assert_eq!(defaults.worker_batch, None);
         assert_eq!(defaults.worker_pool(), None);
 
         let tuned = read(&[
@@ -296,13 +316,22 @@ mod tests {
         assert_eq!(tuned.runtime_threads, NonZeroUsize::new(4));
         assert_eq!(tuned.pool.connections, NonZeroUsize::new(30));
         assert_eq!(tuned.pool.wait, Duration::from_millis(250));
-        assert_eq!(tuned.worker_batch, NonZeroUsize::new(32));
+        assert_eq!(tuned.worker_batch().get(), 32);
         let worker_pool = tuned.worker_pool().unwrap();
         assert_eq!(worker_pool.connections, NonZeroUsize::new(6));
         assert_eq!(worker_pool.wait, Duration::from_millis(250));
 
         let threads_only = read(&[database, (RUNTIME_THREADS, "4")]).unwrap();
         assert_eq!(threads_only.pool.connections, NonZeroUsize::new(8));
+
+        for (sizes, batch) in [
+            (&[(POOL_SIZE, "2")][..], 4),
+            (&[(POOL_SIZE, "30")], 16),
+            (&[(POOL_SIZE, "30"), (WORKER_POOL_SIZE, "3")], 6),
+        ] {
+            let sized = read(&[&[database], sizes].concat()).unwrap();
+            assert_eq!(sized.worker_batch().get(), batch, "{sizes:?}");
+        }
 
         for refused in ["0", "-1", "many"] {
             let error = read(&[database, (POOL_SIZE, refused)]).err().unwrap();

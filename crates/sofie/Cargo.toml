@@ -12,7 +12,7 @@ homepage.workspace = true
 name = "sofie"
 
 [features]
-default = ["engine", "postgres", "postgres-tls", "trusted-proxies"]
+default = ["engine", "mimalloc", "postgres", "postgres-tls", "trusted-proxies"]
 # The database an app runs on: Postgres, or SQLite in one file (`DATABASE_URL=sqlite://app.db`).
 postgres = ["dep:sofie-postgres"]
 sqlite = ["dep:sofie-sqlite"]
@@ -99,8 +99,9 @@ module-roles = ["raw-sql", "sofie-postgres?/module-roles"]
 streams = ["sofie-db/streams"]
 # Attack detection; shared across instances with `SOFIE_SHIELD_SHARED=on`.
 shield = ["serving-settings", "sofie-http/shield", "sofie-postgres?/shield"]
-# Performance switches: measure before turning one on.
+# The global allocator, on by default; an app declaring its own turns it off.
 mimalloc = ["dep:mimalloc"]
+# Performance switches: measure before turning one on.
 compression = ["sofie-http/compression"]
 etag = ["sofie-http/etag"]
 # `.live("fragment")` refetches a fragment when a record its loader read changes.
